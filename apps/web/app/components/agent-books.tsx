@@ -5,6 +5,7 @@ import type { FleetSnapshot, LedgerEntry, LedgerSnapshot } from "../../../../src
 import { hbar, request } from "./api";
 import { ago, useCountUp } from "./motion";
 
+type Health = { payments?: string };
 type Book = { label: string; account: string | null; snapshot: LedgerSnapshot };
 
 type Highlights = { fresh: Set<string>; verified: Set<string> };
@@ -12,6 +13,7 @@ type Highlights = { fresh: Set<string>; verified: Set<string> };
 type Result = {
   ledger: LedgerSnapshot | null;
   fleet: FleetSnapshot | null;
+  health: Health | null;
   books: Book[] | null;
   highlights: Map<string, Highlights>;
 };
@@ -64,12 +66,14 @@ export function AgentBooks() {
     void Promise.allSettled([
       request<LedgerSnapshot>("/api/ledger"),
       request<FleetSnapshot>("/api/fleet"),
+      request<Health>("/health"),
       request<{ books: Book[] }>("/api/books"),
-    ]).then(([ledger, fleet, books]) => {
+    ]).then(([ledger, fleet, health, books]) => {
       if (cancelled) return;
       const next = {
         ledger: ledger.status === "fulfilled" ? ledger.value : null,
         fleet: fleet.status === "fulfilled" ? fleet.value : null,
+        health: health.status === "fulfilled" ? health.value : null,
         books: books.status === "fulfilled" ? books.value.books : null,
       };
       const highlights = new Map<string, Highlights>();
@@ -91,6 +95,7 @@ export function AgentBooks() {
   }, []);
 
   const loading = result === null;
+  const paymentsOff = result?.health?.payments === "disabled";
 
   const books = result?.books && result.books.length > 1 ? result.books : null;
   const book = books ? books.find(({ label }) => label === selected) ?? books[0] : undefined;
@@ -114,6 +119,9 @@ export function AgentBooks() {
       <section className="totals" aria-label="Verified operating metrics">
         {totals.map(([label, value]) => <Total key={label} label={label} value={value} />)}
       </section>
+      {paymentsOff && (
+        <p className="team-activity">Payments are off on this server (CLADE_PAY_TO not set), so no new settlements can arrive.</p>
+      )}
       {ledger && (
         <p className="team-activity">
           Team activity, not counted as revenue: {hbar(team.received)} received, {hbar(team.paid)} paid.

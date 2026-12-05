@@ -142,6 +142,7 @@ export async function createCladeService(rawEnv: NodeJS.ProcessEnv, dependencies
     response.json({
       app: "clade", network: "hedera:testnet", payments: payTo ? "x402" : "disabled",
       forge: Boolean(provider), paidDecisions: Boolean(forge),
+      hcsLinks: Boolean(hcsTopic), genealogyLinks: Boolean(genealogyTopic),
     });
   });
 

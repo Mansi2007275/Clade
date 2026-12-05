@@ -17,6 +17,7 @@ test("paid routes allow 20 requests per minute, then answer 429 with Retry-After
     assert.match((await limited.json()).error, /Too many requests/);
     const health = await fetch(`http://127.0.0.1:${port}/health`);
     assert.equal(health.status, 200);
+    assert.deepEqual((({ payments, hcsLinks, genealogyLinks }) => ({ payments, hcsLinks, genealogyLinks }))(await health.clone().json()), { payments: "disabled", hcsLinks: false, genealogyLinks: false });
     assert.equal(health.headers.get("referrer-policy"), "no-referrer");
     assert.equal(health.headers.get("cross-origin-opener-policy"), "same-origin");
     assert.equal(health.headers.get("strict-transport-security"), null);
