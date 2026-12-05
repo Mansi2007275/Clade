@@ -28,7 +28,8 @@
     "birth": "node --env-file-if-exists=.env --experimental-strip-types src/birth.ts",
     "retire": "node --env-file-if-exists=.env --experimental-strip-types src/retire.ts",
     "doctor": "node --env-file-if-exists=.env --experimental-strip-types src/doctor.ts",
-    "lint": "biome lint ."
+    "lint": "biome lint .",
+    "evidence": "node --env-file-if-exists=.env --experimental-strip-types src/evidence.ts"
   },
   "dependencies": {
     "@bloxchain/contracts": "2.0.0",
