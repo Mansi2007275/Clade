@@ -9,6 +9,7 @@ import { createPaidFetch } from "./buyer.ts";
 import type { FleetSnapshot } from "./contracts.ts";
 import { createInference, parseFacts, parseSignal } from "./inference.ts";
 import { openLedger, parseAccountList } from "./ledger.ts";
+import { limitSetting, rateLimit } from "./rate-limit.ts";
 import { inferencePriceFloor } from "./selector.ts";
 import { getTokenReport, isEntityId, TokenReportError } from "./token-report.ts";
 
@@ -107,6 +108,8 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
 
   const app = express();
   app.disable("x-powered-by");
+  // Trust X-Forwarded-For only from a local proxy, such as a Cloudflare quick tunnel.
+  app.set("trust proxy", "loopback");
 
   const web = new URL("../apps/web/out/", import.meta.url);
   const scriptHashes = new Set<string>();
@@ -117,14 +120,20 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
       if (script) scriptHashes.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
     }
   }
-  app.use((_request, response, next) => {
+  app.use((request, response, next) => {
     response.set("Content-Security-Policy", [
       "default-src 'self'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
       `script-src 'self' ${[...scriptHashes].join(" ")}`,
     ].join("; "));
     response.set("X-Content-Type-Options", "nosniff");
+    response.set("Referrer-Policy", "no-referrer");
+    response.set("Cross-Origin-Opener-Policy", "same-origin");
+    response.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (request.secure) response.set("Strict-Transport-Security", "max-age=31536000");
     next();
   });
+  app.use("/api", rateLimit(limitSetting(env.CLADE_RATE_LIMIT_API, 120, "CLADE_RATE_LIMIT_API")));
+  app.use("/a", rateLimit(limitSetting(env.CLADE_RATE_LIMIT_PAID, 20, "CLADE_RATE_LIMIT_PAID")));
   app.use(express.static(fileURLToPath(web)));
 
   app.get("/health", (_request, response) => {
