@@ -99,9 +99,13 @@ async function createTopic(client: Client, payerKey: PrivateKey, directory: stri
 
 async function bootstrap() {
   const supplied = process.argv[2];
-  const option = process.argv[3];
-  if (!supplied || !isAbsolute(supplied) || (option !== undefined && option !== "--send")) {
-    throw new Error("Usage: pnpm bootstrap <absolute non-repository setup directory> [--send]");
+  const rest = process.argv.slice(3);
+  const option = rest.includes("--send") ? "--send" : undefined;
+  const outIndex = rest.indexOf("--out");
+  const out = outIndex >= 0 ? rest[outIndex + 1] : undefined;
+  const known = rest.filter((item, index) => item === "--send" || (outIndex >= 0 && (index === outIndex || index === outIndex + 1)));
+  if (!supplied || !isAbsolute(supplied) || known.length !== rest.length || (outIndex >= 0 && (!out || !isAbsolute(out) || !option))) {
+    throw new Error("Usage: pnpm bootstrap <absolute non-repository setup directory> [--send [--out <absolute result file>]]");
   }
   const directory = realpathSync(supplied);
   const root = fileURLToPath(new URL("../", import.meta.url));
@@ -130,7 +134,10 @@ async function bootstrap() {
     const quantAccount = await createAgent(client, quant, "quant", payer.id);
     const forgeAccount = await createAgent(client, forge, "forge", payer.id);
     const topic = await createTopic(client, payerKey, directory);
-    console.log(JSON.stringify({ network: "testnet", payer: payer.id, quant: quantAccount, forge: forgeAccount, ledgerTopic: topic }, null, 2));
+    const result = JSON.stringify({ network: "testnet", payer: payer.id, quant: quantAccount, forge: forgeAccount, ledgerTopic: topic }, null, 2);
+    // Written by Node as UTF-8 without a BOM, so no PowerShell Out-File is needed.
+    if (out) writeFileSync(out, `${result}\n`, { mode: 0o600 });
+    console.log(result);
   } finally {
     client.close();
   }

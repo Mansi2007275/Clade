@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrivateKey } from "@hiero-ledger/sdk";
 import { createCladeService } from "./app.ts";
+import { readJsonFile } from "./json-file.ts";
 import { isEntityId } from "./token-report.ts";
 
 async function run() {
@@ -14,7 +15,8 @@ async function run() {
   if (fromRepo !== ".." && !fromRepo.startsWith(`..${sep}`)) {
     throw new Error("Use a private setup directory outside the repository");
   }
-  const bootstrap = JSON.parse(await readFile(join(directory, "bootstrap-result.json"), "utf8"));
+  // biome-ignore lint/suspicious/noExplicitAny: validated field by field below
+  const bootstrap = await readJsonFile(join(directory, "bootstrap-result.json")) as any;
   const { payer, quant, forge } = bootstrap;
   const parties: unknown[] = [payer, quant?.id, forge?.id];
   if (bootstrap.network !== "testnet" || new Set(parties).size !== 3 ||

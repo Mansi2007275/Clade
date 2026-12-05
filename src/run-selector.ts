@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { readFile } from "node:fs/promises";
+import { readJsonFile } from "./json-file.ts";
 import { openLedger, parseAccountList } from "./ledger.ts";
 import { liveBalanceForClosedEpoch, selectEpoch, epochSeconds, inferencePriceFloor, type AgentEconomics } from "./selector.ts";
 import { isEntityId } from "./token-report.ts";
@@ -39,7 +39,7 @@ async function run() {
   const file = process.argv[2];
   if (!file) throw new Error("Usage: pnpm select <fleet config file>");
   const fleetPath = resolve(file);
-  const members = parseFleet(JSON.parse(await readFile(fleetPath, "utf8")));
+  const members = parseFleet(await readJsonFile(fleetPath));
   const team = parseAccountList(process.env.CLADE_TEAM_ACCOUNTS);
   for (const { account } of members) team.add(account);
   const independent = parseAccountList(process.env.CLADE_INDEPENDENT_ACCOUNTS);
