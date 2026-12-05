@@ -120,6 +120,7 @@ export function AgentBooks() {
       <section className="totals" aria-label="Verified operating metrics">
         {totals.map(([label, value]) => <Total key={label} label={label} value={value} />)}
       </section>
+
       {paymentsOff && (
         <p className="team-activity">Payments are off on this server (CLADE_PAY_TO not set), so no new settlements can arrive.</p>
       )}
@@ -129,6 +130,9 @@ export function AgentBooks() {
         </p>
       )}
       <section className="panel" aria-labelledby="settlements-title" aria-busy={busy}>
+
+      <section id="settlements" className="panel" aria-labelledby="settlements-title" aria-busy={loading}>
+
         <div className="section-heading">
           <h2 id="settlements-title">Settlements</h2>
           <div className="refresh">
@@ -185,7 +189,10 @@ export function AgentBooks() {
           </div>
         )}
       </section>
+
       <section className="panel" aria-labelledby="fleet-title" aria-busy={busy}>
+      <section id="fleet" className="panel" aria-labelledby="fleet-title" aria-busy={loading}>
+
         <div className="section-heading">
           <h2 id="fleet-title">Fleet decisions</h2>
           {decision && <span className="network">Epoch {decision.epoch}</span>}
