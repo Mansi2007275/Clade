@@ -1,6 +1,10 @@
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction, Transaction } from "@hiero-ledger/sdk";
 import { normalizeTransactionId, openLedger, parseAccountList } from "./ledger.ts";
 import { isEntityId } from "./token-report.ts";
+import { dropEmptyEnv } from "./env-report.ts";
+import { repeatUntilDone } from "./repeat.ts";
+
+dropEmptyEnv();
 
 function setting(name: string): string {
   const value = process.env[name];
@@ -40,10 +44,24 @@ async function observedMessageSequence(topic: string, transaction: string, paylo
   return String(item.sequence_number);
 }
 
-async function publish() {
-  const kind = process.argv[2] ?? "settlement";
-  if (kind !== "settlement" && kind !== "birth" && kind !== "retirement" && kind !== "epoch") {
-    throw new Error("Usage: pnpm publish:hcs [settlement|birth|retirement|epoch]");
+type Kind = "settlement" | "birth" | "retirement" | "epoch";
+
+function parseArguments() {
+  const args = process.argv.slice(2);
+  const all = args.includes("--all");
+  const rest = args.filter((item) => item !== "--all");
+  const kind = rest[0] ?? "settlement";
+  if (rest.length > 1 || (kind !== "settlement" && kind !== "birth" && kind !== "retirement" && kind !== "epoch")) {
+    throw new Error("Usage: pnpm publish:hcs [settlement|birth|retirement|epoch] [--all]");
+  }
+  return { kind: kind as Kind, all };
+}
+
+// Publishes one waiting event. Returns false when nothing is waiting.
+async function publish(kind: Kind): Promise<boolean> {
+  if (kind === "settlement" && !process.env.CLADE_TEAM_ACCOUNTS?.trim()) {
+    throw new Error("Set CLADE_TEAM_ACCOUNTS (and CLADE_INDEPENDENT_ACCOUNTS) as on the service before publishing settlements; " +
+      "otherwise the HCS message would permanently record them as unclassified");
   }
   const topic = entity(kind === "settlement" ? "CLADE_HCS_TOPIC" : "CLADE_GENEALOGY_TOPIC");
   const account = entity("CLADE_HCS_OPERATOR");
@@ -70,11 +88,15 @@ async function publish() {
     const next = queue.next(topic);
     if (!next) {
       console.log(`No verified ${kind} is waiting for HCS publication`);
-      return;
+      return false;
     }
     const message = JSON.stringify(kind === "settlement"
       ? { v: 1, ...next.entry }
       : { v: 1, event: events[kind], ...next.entry });
+    if (kind === "settlement") {
+      const entry = next.entry as { transaction: string; kind: string; classification: string };
+      console.log(JSON.stringify({ transaction: entry.transaction, kind: entry.kind, classification: entry.classification }));
+    }
     if (!next.signed) {
       let transaction = new TopicMessageSubmitTransaction()
         .setTopicId(topic).setMessage(message).setMaxChunks(1)
@@ -110,6 +132,7 @@ async function publish() {
     }
     queue.complete(topic, prepared.source, prepared.transaction, sequence);
     console.log(JSON.stringify({ topic, sequence, transaction: prepared.transaction, [kind]: prepared.source }));
+    return true;
   } finally {
     client.close();
     ledger.close();
@@ -117,7 +140,13 @@ async function publish() {
 }
 
 try {
-  await publish();
+  const { kind, all } = parseArguments();
+  if (all) {
+    const count = await repeatUntilDone(() => publish(kind));
+    console.log(`Published ${count} ${kind} message(s)`);
+  } else {
+    await publish(kind);
+  }
 } catch (error) {
   console.error(error instanceof Error ? error.message : "Publication failed");
   process.exitCode = 1;

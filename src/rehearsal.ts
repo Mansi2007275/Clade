@@ -4,7 +4,11 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PrivateKey } from "@hiero-ledger/sdk";
 import { createCladeService } from "./app.ts";
+import { readJsonFile } from "./json-file.ts";
 import { isEntityId } from "./token-report.ts";
+import { dropEmptyEnv } from "./env-report.ts";
+
+dropEmptyEnv();
 
 async function run() {
   const [input, extra] = process.argv.slice(2);
@@ -14,7 +18,8 @@ async function run() {
   if (fromRepo !== ".." && !fromRepo.startsWith(`..${sep}`)) {
     throw new Error("Use a private setup directory outside the repository");
   }
-  const bootstrap = JSON.parse(await readFile(join(directory, "bootstrap-result.json"), "utf8"));
+  // biome-ignore lint/suspicious/noExplicitAny: validated field by field below
+  const bootstrap = await readJsonFile(join(directory, "bootstrap-result.json")) as any;
   const { payer, quant, forge } = bootstrap;
   const parties: unknown[] = [payer, quant?.id, forge?.id];
   if (bootstrap.network !== "testnet" || new Set(parties).size !== 3 ||
@@ -22,7 +27,12 @@ async function run() {
     throw new Error("The bootstrap result must identify the three distinct Hedera testnet accounts");
   }
   const keyPath = join(directory, "testnet-quant.key");
-  if ((await stat(keyPath)).mode & 0o077) throw new Error("Use mode 600 for testnet-quant.key");
+  if (process.platform === "win32") {
+    // Windows always reports mode 0o666, so POSIX permission bits say nothing about who can read the key.
+    console.warn(`Windows: keep ${directory} private to your user account`);
+  } else if ((await stat(keyPath)).mode & 0o077) {
+    throw new Error("Use mode 600 for testnet-quant.key");
+  }
   const key = PrivateKey.fromStringECDSA((await readFile(keyPath, "utf8")).trim());
   const wallet = key.publicKey.toEvmAddress().replace(/^0x/i, "");
   if (typeof quant.wallet !== "string" || quant.wallet.toLowerCase() !== `0x${wallet.toLowerCase()}`) {
@@ -44,6 +54,7 @@ async function run() {
     CLADE_SELECTOR_PATH: join(directory, "selector.sqlite"),
     CLADE_SELECTOR_ENFORCE: "1",
     CLADE_GENEALOGY_TOPIC: process.env.CLADE_GENEALOGY_TOPIC,
+    CLADE_HCS_TOPIC: process.env.CLADE_HCS_TOPIC,
   };
 
   const close: Array<() => Promise<void>> = [];
@@ -64,11 +75,14 @@ async function run() {
 
   try {
     await serve(forgePort, {
+      CLADE_AGENT_LABEL: "forge",
       CLADE_PAY_TO: forge.id, CLADE_PRICE_TINYBAR: String(cap), CLADE_LEDGER_PATH: join(directory, "forge.sqlite"),
       CLADE_LLM_ENDPOINT: endpoint, CLADE_LLM_MODEL: model, CLADE_LLM_API_KEY: process.env.CLADE_LLM_API_KEY,
       CLADE_LLM_DAILY_CALL_LIMIT: calls,
     });
     await serve(quantPort, {
+      CLADE_AGENT_LABEL: "quant",
+      CLADE_PEER_BOOKS: `forge=${forge.id}=${join(directory, "forge.sqlite")}`,
       CLADE_PAY_TO: quant.id, CLADE_PRICE_TINYBAR: "5000000", CLADE_LEDGER_PATH: join(directory, "quant.sqlite"),
       CLADE_FORGE_URL: `${url(forgePort)}/a/forge/assess`, CLADE_FORGE_ACCOUNT: forge.id, CLADE_QUANT_PRIVATE_KEY: key.toStringDer(),
       CLADE_FORGE_MAX_TINYBAR: String(cap), CLADE_FORGE_DAILY_TINYBAR: String(cap * BigInt(calls)),

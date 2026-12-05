@@ -46,7 +46,7 @@ export function TokenReport() {
         <div className="field">
           <input id="token" name="token" required inputMode="decimal" placeholder="0.0.1183558"
             pattern={"[0-9]+\\.[0-9]+\\.[0-9]+"} />
-          <button disabled={pending}>Get report</button>
+          <button type="submit" disabled={pending}>Get report</button>
         </div>
       </form>
       <p role="status" className="report-status">

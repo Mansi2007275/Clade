@@ -77,8 +77,28 @@ test("HCS outbox only queues verified receipts and keeps the original transactio
     assert.equal(ledger.settlementPublications.prepare(topic, receipt.transaction, hcsTx, Uint8Array.of(1)), true);
     assert.equal(ledger.settlementPublications.prepare(topic, receipt.transaction, "0.0.11@1796458582.908000387", Uint8Array.of(2)), false);
     assert.deepEqual(ledger.settlementPublications.next(topic)?.signed, Uint8Array.of(1));
+    assert.equal(ledger.snapshot(topic).entries[0]?.publication, null);
     assert.equal(ledger.settlementPublications.complete(topic, receipt.transaction, hcsTx, "3"), true);
     assert.equal(ledger.settlementPublications.next(topic), undefined);
+    assert.deepEqual(ledger.snapshot(topic).entries[0]?.publication, { topic, sequence: "3" });
+    assert.equal(ledger.snapshot("0.0.881").entries[0]?.publication, null);
+    assert.equal("publication" in (ledger.snapshot().entries[0] ?? {}), false);
+  } finally {
+    ledger.close();
+  }
+});
+
+test("the ledger lists pending receipts before verified ones", async () => {
+  const ledger = openLedger(":memory:", new Set([receipt.to]), new Set([receipt.from]));
+  try {
+    ledger.record(receipt);
+    await ledger.reconcile(async () => Response.json({ transactions: [mirror] }));
+    const pending = { ...receipt, transaction: "0.0.3-1796458999-000000001" };
+    ledger.record(pending);
+    const entries = ledger.snapshot().entries;
+    assert.equal(entries[0]?.transaction, pending.transaction);
+    assert.equal(entries[0]?.consensusTimestamp, null);
+    assert.equal(entries[1]?.consensusTimestamp, timestamp);
   } finally {
     ledger.close();
   }

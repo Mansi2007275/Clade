@@ -7,15 +7,18 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import express, { type ErrorRequestHandler } from "express";
 import { createPaidFetch } from "./buyer.ts";
 import type { FleetSnapshot } from "./contracts.ts";
+import { withoutEmpty } from "./env-report.ts";
 import { createInference, parseFacts, parseSignal } from "./inference.ts";
 import { openLedger, parseAccountList } from "./ledger.ts";
+import { limitSetting, rateLimit } from "./rate-limit.ts";
 import { inferencePriceFloor } from "./selector.ts";
 import { getTokenReport, isEntityId, TokenReportError } from "./token-report.ts";
 
-export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
+export async function createCladeService(rawEnv: NodeJS.ProcessEnv, dependencies: {
   facilitator?: FacilitatorClient;
   mirrorFetch?: typeof fetch;
 } = {}) {
+  const env = withoutEmpty(rawEnv);
   const payTo = env.CLADE_PAY_TO;
   const priceTinybar = env.CLADE_PRICE_TINYBAR ?? "5000000";
   const route = "/a/quant/tokens/:tokenId";
@@ -42,6 +45,10 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   if (!/^[1-9]\d{0,17}$/.test(priceTinybar)) throw new Error("CLADE_PRICE_TINYBAR must be a positive tinybar amount");
   if (genealogyTopic !== undefined && (!isEntityId(genealogyTopic) || genealogyTopic === "0.0.0")) {
     throw new Error("CLADE_GENEALOGY_TOPIC must be a Hedera testnet topic ID");
+  }
+  const hcsTopic = env.CLADE_HCS_TOPIC;
+  if (hcsTopic !== undefined && (!isEntityId(hcsTopic) || hcsTopic === "0.0.0")) {
+    throw new Error("CLADE_HCS_TOPIC must be a Hedera testnet topic ID");
   }
 
   const provider = env.CLADE_LLM_ENDPOINT ? {
@@ -74,6 +81,20 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   const selector = env.CLADE_SELECTOR_PATH && env.CLADE_SELECTOR_PATH !== ledgerPath
     ? openLedger(env.CLADE_SELECTOR_PATH, team, independent)
     : ledger;
+  // Read-only peer books, e.g. Forge's ledger shown on the Quant dashboard.
+  // Format: label=account=path,... ; split on the first two "=" only (Windows paths contain ":").
+  const peerBooks = env.CLADE_PEER_BOOKS ? env.CLADE_PEER_BOOKS.split(",").map((item) => {
+    const first = item.indexOf("=");
+    const second = item.indexOf("=", first + 1);
+    const label = item.slice(0, first).trim();
+    const account = item.slice(first + 1, second).trim();
+    const path = item.slice(second + 1).trim();
+    if (first < 1 || second < 0 || !/^[a-z0-9-]{1,32}$/i.test(label) || !isEntityId(account) || account === "0.0.0" || !path) {
+      throw new Error("CLADE_PEER_BOOKS entries must look like label=0.0.x=/absolute/path.sqlite");
+    }
+    return { label, account, ledger: openLedger(path, team, independent) };
+  }) : undefined;
+  const ownLabel = env.CLADE_AGENT_LABEL ?? "quant";
   let reconciling = false;
   async function reconcile() {
     if (reconciling) return;
@@ -89,6 +110,8 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
 
   const app = express();
   app.disable("x-powered-by");
+  // Trust X-Forwarded-For only from a local proxy, such as a Cloudflare quick tunnel.
+  app.set("trust proxy", "loopback");
 
   const web = new URL("../apps/web/out/", import.meta.url);
   const scriptHashes = new Set<string>();
@@ -99,26 +122,47 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
       if (script) scriptHashes.add(`'sha256-${createHash("sha256").update(script).digest("base64")}'`);
     }
   }
-  app.use((_request, response, next) => {
+  app.use((request, response, next) => {
     response.set("Content-Security-Policy", [
       "default-src 'self'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
       `script-src 'self' ${[...scriptHashes].join(" ")}`,
     ].join("; "));
     response.set("X-Content-Type-Options", "nosniff");
+    response.set("Referrer-Policy", "no-referrer");
+    response.set("Cross-Origin-Opener-Policy", "same-origin");
+    response.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (request.secure) response.set("Strict-Transport-Security", "max-age=31536000");
     next();
   });
+  app.use("/api", rateLimit(limitSetting(env.CLADE_RATE_LIMIT_API, 120, "CLADE_RATE_LIMIT_API")));
+  app.use("/a", rateLimit(limitSetting(env.CLADE_RATE_LIMIT_PAID, 20, "CLADE_RATE_LIMIT_PAID")));
   app.use(express.static(fileURLToPath(web)));
 
   app.get("/health", (_request, response) => {
     response.json({
       app: "clade", network: "hedera:testnet", payments: payTo ? "x402" : "disabled",
       forge: Boolean(provider), paidDecisions: Boolean(forge),
+      hcsLinks: Boolean(hcsTopic), genealogyLinks: Boolean(genealogyTopic),
     });
   });
 
   app.get("/api/ledger", (_request, response) => {
     response.set("Cache-Control", "no-store");
-    response.json(ledger.snapshot());
+    response.json(ledger.snapshot(hcsTopic));
+  });
+
+  app.get("/api/books", (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    if (!peerBooks) {
+      response.status(404).json({ error: "Peer books are not configured" });
+      return;
+    }
+    response.json({
+      books: [
+        { label: ownLabel, account: payTo ?? null, snapshot: ledger.snapshot(hcsTopic) },
+        ...peerBooks.map(({ label, account, ledger: book }) => ({ label, account, snapshot: book.snapshot(hcsTopic) })),
+      ],
+    });
   });
 
   app.get("/api/fleet", (_request, response) => {
@@ -286,6 +330,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   return {
     app, reconcile, paid: Boolean(payTo),
     close() {
+      for (const peer of peerBooks ?? []) peer.ledger.close();
       if (selector !== ledger) selector.close();
       ledger.close();
     },

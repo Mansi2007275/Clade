@@ -44,3 +44,20 @@ test("Forge accepts keyless loopback inference and keeps cloud authorization off
   assert.throws(() => createInference(new URL("http://example.invalid"), undefined, "local"), /explicit loopback/);
   assert.throws(() => createInference(new URL("https://example.invalid"), undefined, "remote"), /CLADE_LLM_API_KEY/);
 });
+
+test("Forge retries a briefly overloaded provider, but not other failures", async () => {
+  const facts = { tokenId: "0.0.1234", status: "active" as const, restrictions: [], controls: [] };
+  const answer = () => Response.json({ choices: [{ message: { content: '{"signal":"WAIT","rationale":"Fixture"}' } }] });
+  let calls = 0;
+  const flaky = createInference(new URL("https://example.invalid/v1"), "key", "m", async () => (++calls < 3 ? new Response("busy", { status: 503 }) : answer()), 1);
+  assert.deepEqual(await flaky(facts), { signal: "WAIT", rationale: "Fixture" });
+  assert.equal(calls, 3);
+  calls = 0;
+  const down = createInference(new URL("https://example.invalid/v1"), "key", "m", async () => { calls += 1; return new Response("busy", { status: 429 }); }, 1);
+  await assert.rejects(down(facts), /unavailable/);
+  assert.equal(calls, 3);
+  calls = 0;
+  const denied = createInference(new URL("https://example.invalid/v1"), "key", "m", async () => { calls += 1; return new Response("no", { status: 401 }); }, 1);
+  await assert.rejects(denied(facts), /unavailable/);
+  assert.equal(calls, 1);
+});

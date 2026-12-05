@@ -21,6 +21,7 @@ export type Settlement = {
 export type LedgerEntry = Settlement & {
   classification: "team" | "independent" | "unclassified";
   consensusTimestamp: string | null;
+  publication?: { topic: string; sequence: string } | null;
 };
 
 export type LedgerSnapshot = {
