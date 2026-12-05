@@ -22,7 +22,12 @@ async function run() {
     throw new Error("The bootstrap result must identify the three distinct Hedera testnet accounts");
   }
   const keyPath = join(directory, "testnet-quant.key");
-  if ((await stat(keyPath)).mode & 0o077) throw new Error("Use mode 600 for testnet-quant.key");
+  if (process.platform === "win32") {
+    // Windows always reports mode 0o666, so POSIX permission bits say nothing about who can read the key.
+    console.warn(`Windows: keep ${directory} private to your user account`);
+  } else if ((await stat(keyPath)).mode & 0o077) {
+    throw new Error("Use mode 600 for testnet-quant.key");
+  }
   const key = PrivateKey.fromStringECDSA((await readFile(keyPath, "utf8")).trim());
   const wallet = key.publicKey.toEvmAddress().replace(/^0x/i, "");
   if (typeof quant.wallet !== "string" || quant.wallet.toLowerCase() !== `0x${wallet.toLowerCase()}`) {
