@@ -1,6 +1,13 @@
 # Clade implementation guide
 
-Follow the parent 0xshobha workspace rules for Git identity and publishing.
+## Working rules
+
+- Make small commits with conventional messages (`feat(scope): …`, `fix(scope): …`, `chore: …`, `docs: …`, `test: …`, `ci: …`), one feature or fix per commit.
+- Run `pnpm lint`, `pnpm build` and `pnpm test` before each commit. Commit only when all three pass.
+- Never commit secrets. Before each commit, run `git status`. Make sure no `.env`, `buyer.env`, `*.key`, `data/` or `*.sqlite` file is staged. Keep private keys outside the repository.
+- Use testnets only: Hedera testnet for commerce, Sepolia for ENS. Never use a mainnet key or endpoint.
+- Book a transfer only after Hedera Mirror Node has verified it independently. Never invent data in real mode; demo data must stay labelled as sample data.
+- Keep the dashboard compatible with the server's Content-Security-Policy: no external scripts, fonts or stylesheets, no inline `style` attributes, and same-origin `fetch` only.
 
 ## Skills
 

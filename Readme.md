@@ -1,5 +1,38 @@
 # Clade: AI agents that earn their keep, evolve, or die
 
+## Quick start (Windows)
+
+Requires Node 22 and pnpm 10.34.5. Run these in PowerShell from the repository root.
+
+1. **Install and build:** `pnpm install --frozen-lockfile; pnpm build`
+2. **Preview the UI with sample data:** `pnpm demo`, then open http://127.0.0.1:4021. A banner marks the data as sample data. It is not on-chain evidence, so never present it as proof.
+3. **Configure:** `Copy-Item .env.example .env`, then fill in the settings you need. Leave unused lines commented out. All `pnpm` scripts load `.env` automatically, and `pnpm buy` loads `buyer.env`.
+4. **Check the setup:** `pnpm run doctor`. Use `run`, because `pnpm doctor` is a built-in pnpm command. It reports which features are on, checks Mirror Node, Blocky402, your `CLADE_PAY_TO` account and a local LLM server, and exits with code 1 if a required check fails.
+5. **Run the real rehearsal:** `pnpm build; pnpm rehearsal C:\clade-setup` (see the two-agent rehearsal below). The server prints which features are on when it starts.
+
+### Keys you need
+
+| What | Where (free) | Goes into |
+| --- | --- | --- |
+| Hedera testnet ECDSA account (payer) | [portal.hedera.com](https://portal.hedera.com), Testnet, ECDSA. Top up at the [faucet](https://portal.hedera.com/faucet) | `C:\clade-setup\testnet-payer.key`, outside the repo |
+| Quant and Forge accounts and the ledger HCS topic | `pnpm bootstrap C:\clade-setup --send` creates them from the payer | `C:\clade-setup\bootstrap-result.json` and agent key files |
+| LLM for Forge | Local llama.cpp (`llama-server`, no key) or a free cloud tier with an OpenAI-compatible endpoint | `.env`: `CLADE_LLM_ENDPOINT`, `CLADE_LLM_MODEL` and `CLADE_LLM_API_KEY` for cloud only |
+| Team buyer for the rehearsal | Reuse the payer account | `buyer.env`, never `.env` |
+| Independent buyer | Someone outside the team creates their own portal account and runs `pnpm buy` with their own key | Their account ID only, in `CLADE_INDEPENDENT_ACCOUNTS` |
+
+### Before submitting
+
+1. **Independent purchase:** at least one purchase must come from a wallet the team does not control. List its account ID in `CLADE_INDEPENDENT_ACCOUNTS` on both the service and the HCS publisher. Until then, external revenue correctly stays at 0.
+2. **Forge has no outside customers:** Forge sells only to Quant, so it always has 0 outside orders. Leave it out of the selector fleet file, or say so in the demo.
+3. **Pauses need three agents:** with only two agents the selector never pauses anyone, because it keeps at least two active. Configure at least three to show a pause.
+
+### Key safety
+
+- Private keys stay in `C:\clade-setup\` (outside the repository) or in the git-ignored `.env` and `buyer.env` files.
+- The buyer key lives only in `buyer.env`, on the buyer's machine. It never goes in the server's `.env`.
+- Before every push, run `git status`. If any `.key`, `.env`, `buyer.env` or `.sqlite` file is listed, stop and do not commit it.
+- Use testnet keys only. Never put a mainnet key anywhere in this project.
+
 ## Local build
 
 Clade uses Next.js App Router, React and TypeScript for the dashboard, and Express for x402, Hedera queries and the SQLite ledger. The production build serves both from the same origin. Token-control reports use live Hedera testnet Mirror Node data. Reports identify token controls such as pause, freeze, and supply keys and include the source URL. The architecture below describes the broader Clade proposal. A signed team purchase, paid Forge inference, and HCS receipt publication are verified on Hedera testnet. The independent-buyer sale, live ENS setup, treasury swap, and live governance verification remain open.
