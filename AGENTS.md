@@ -6,7 +6,7 @@
 - Run `pnpm lint`, `pnpm build` and `pnpm test` before each commit. Commit only when all three pass.
 - Never commit secrets. Before each commit, run `git status`. Make sure no `.env`, `buyer.env`, `*.key`, `data/` or `*.sqlite` file is staged. Keep private keys outside the repository.
 - Use testnets only: Hedera testnet for commerce, Sepolia for ENS. Never use a mainnet key or endpoint.
-- Book a transfer only after Hedera Mirror Node has verified it independently. Never invent data in real mode; demo data must stay labelled as sample data.
+- Book a transfer only after Hedera Mirror Node has verified it independently. Never invent, seed or fake data. There is no demo mode; the dashboard shows only what the real APIs return.
 - Keep the dashboard compatible with the server's Content-Security-Policy: no external scripts, fonts or stylesheets, no inline `style` attributes, and same-origin `fetch` only.
 
 ## Skills

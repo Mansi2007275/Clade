@@ -5,7 +5,6 @@ import type { FleetSnapshot, LedgerEntry, LedgerSnapshot } from "../../../../src
 import { hbar, request } from "./api";
 import { ago, useCountUp } from "./motion";
 
-type Health = { demo?: boolean };
 type Book = { label: string; account: string | null; snapshot: LedgerSnapshot };
 
 type Highlights = { fresh: Set<string>; verified: Set<string> };
@@ -13,7 +12,6 @@ type Highlights = { fresh: Set<string>; verified: Set<string> };
 type Result = {
   ledger: LedgerSnapshot | null;
   fleet: FleetSnapshot | null;
-  health: Health | null;
   books: Book[] | null;
   highlights: Map<string, Highlights>;
 };
@@ -66,14 +64,12 @@ export function AgentBooks() {
     void Promise.allSettled([
       request<LedgerSnapshot>("/api/ledger"),
       request<FleetSnapshot>("/api/fleet"),
-      request<Health>("/health"),
       request<{ books: Book[] }>("/api/books"),
-    ]).then(([ledger, fleet, health, books]) => {
+    ]).then(([ledger, fleet, books]) => {
       if (cancelled) return;
       const next = {
         ledger: ledger.status === "fulfilled" ? ledger.value : null,
         fleet: fleet.status === "fulfilled" ? fleet.value : null,
-        health: health.status === "fulfilled" ? health.value : null,
         books: books.status === "fulfilled" ? books.value.books : null,
       };
       const highlights = new Map<string, Highlights>();
@@ -96,7 +92,6 @@ export function AgentBooks() {
 
   const loading = result === null;
 
-  const demo = result?.health?.demo === true;
   const books = result?.books && result.books.length > 1 ? result.books : null;
   const book = books ? books.find(({ label }) => label === selected) ?? books[0] : undefined;
   const ledger = book ? book.snapshot : result?.ledger;
@@ -116,11 +111,6 @@ export function AgentBooks() {
 
   return (
     <>
-      {demo && (
-        <p className="demo-banner" role="note">
-          Sample data for a UI preview. These are not Hedera transactions.
-        </p>
-      )}
       <section className="totals" aria-label="Verified operating metrics">
         {totals.map(([label, value]) => <Total key={label} label={label} value={value} />)}
       </section>
@@ -162,7 +152,7 @@ export function AgentBooks() {
               <thead><tr><th scope="col">Transaction</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Counterparty</th><th scope="col">Status</th></tr></thead>
               <tbody>{entries.map((entry) => (
                 <tr key={entry.transaction} className={highlight?.fresh.has(entry.transaction) ? "row-new" : undefined}>
-                  <td>{entry.consensusTimestamp && !demo ? (
+                  <td>{entry.consensusTimestamp ? (
                     <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(entry.consensusTimestamp)}`} target="_blank" rel="noopener noreferrer">
                       {entry.transaction}
                     </a>
@@ -173,7 +163,7 @@ export function AgentBooks() {
                   <td className={highlight?.verified.has(entry.transaction) ? "just-verified" : undefined}>
                     {highlight?.verified.has(entry.transaction) && <span className="tick" aria-hidden="true">✓ </span>}
                     {entry.consensusTimestamp ? "Verified" : "Pending Mirror Node"}
-                    {entry.publication && (demo ? <> · HCS #{entry.publication.sequence}</> : <>
+                    {entry.publication && (<>
                       {" · "}
                       <a href={`https://testnet.mirrornode.hedera.com/api/v1/topics/${encodeURIComponent(entry.publication.topic)}/messages/${encodeURIComponent(entry.publication.sequence)}`}
                         target="_blank" rel="noopener noreferrer">HCS #{entry.publication.sequence}</a>
@@ -194,7 +184,7 @@ export function AgentBooks() {
           <>
             <ul className="evidence" aria-label="Epoch evidence">
               <li><a href={`/api/fleet/epochs/${decision.epoch}`} target="_blank" rel="noopener noreferrer">Decision JSON</a></li>
-              <li>{publication && !demo ? (
+              <li>{publication ? (
                 <a href={`https://testnet.mirrornode.hedera.com/api/v1/topics/${encodeURIComponent(publication.topic)}/messages/${encodeURIComponent(publication.sequence)}`}
                   target="_blank" rel="noopener noreferrer">HCS message #{publication.sequence}</a>
               ) : "No HCS message recorded"}</li>
@@ -231,7 +221,7 @@ export function AgentBooks() {
                   <td>{birth.parent}</td>
                   <td>{hbar(birth.seedTinybar)}</td>
                   <td>{birth.consensusTimestamp && birth.account ? (
-                    demo ? birth.account : <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(birth.consensusTimestamp)}`}
+                    <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(birth.consensusTimestamp)}`}
                       target="_blank" rel="noopener noreferrer">{birth.account}</a>
                   ) : "Pending Mirror Node"}</td>
                 </tr>
@@ -250,8 +240,8 @@ export function AgentBooks() {
                   <td>{retirement.epoch}</td>
                   <td>{retirement.treasury}</td>
                   <td>{hbar(retirement.sweptTinybar)}</td>
-                  <td>{demo ? retirement.transaction : <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(retirement.consensusTimestamp)}`}
-                    target="_blank" rel="noopener noreferrer">{retirement.transaction}</a>}</td>
+                  <td><a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(retirement.consensusTimestamp)}`}
+                    target="_blank" rel="noopener noreferrer">{retirement.transaction}</a></td>
                 </tr>
               ))}</tbody>
             </table>

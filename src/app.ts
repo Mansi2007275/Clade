@@ -139,7 +139,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   app.get("/health", (_request, response) => {
     response.json({
       app: "clade", network: "hedera:testnet", payments: payTo ? "x402" : "disabled",
-      forge: Boolean(provider), paidDecisions: Boolean(forge), demo: env.CLADE_DEMO === "1",
+      forge: Boolean(provider), paidDecisions: Boolean(forge),
     });
   });
 
