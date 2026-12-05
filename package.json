@@ -28,7 +28,8 @@
     "birth": "node --env-file-if-exists=.env --experimental-strip-types src/birth.ts",
     "retire": "node --env-file-if-exists=.env --experimental-strip-types src/retire.ts",
     "doctor": "node --env-file-if-exists=.env --experimental-strip-types src/doctor.ts",
-    "demo": "node --experimental-strip-types src/demo.ts"
+    "demo": "node --experimental-strip-types src/demo.ts",
+    "lint": "biome lint ."
   },
   "dependencies": {
     "@bloxchain/contracts": "2.0.0",
@@ -42,6 +43,7 @@
     "viem": "2.58.10"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
     "@types/express": "5.0.6",
     "@types/node": "22.20.7",
     "typescript": "5.9.3"
