@@ -28,3 +28,15 @@ test("feature report never prints a secret value", () => {
   for (const value of Object.values(secrets)) assert.ok(!output.includes(value));
   assert.match(output, /Paid decisions \.+ OFF \(missing CLADE_FORGE_URL/);
 });
+
+test("empty settings count as unset, so a copied .env.example never breaks startup", async () => {
+  const { withoutEmpty, dropEmptyEnv } = await import("../src/env-report.ts");
+  assert.deepEqual(withoutEmpty({ CLADE_PAY_TO: "", CLADE_PRICE_TINYBAR: "5000000", CLADE_HCS_TOPIC: "  " }), { CLADE_PRICE_TINYBAR: "5000000" });
+  const env: NodeJS.ProcessEnv = { CLADE_PAY_TO: "", PORT: "4021" };
+  dropEmptyEnv(env);
+  assert.deepEqual(env, { PORT: "4021" });
+  const { createCladeService } = await import("../src/app.ts");
+  const service = await createCladeService({ CLADE_LEDGER_PATH: ":memory:", CLADE_PAY_TO: "", CLADE_GENEALOGY_TOPIC: "", CLADE_HCS_TOPIC: "" });
+  assert.equal(service.paid, false);
+  service.close();
+});

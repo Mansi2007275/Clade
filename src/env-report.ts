@@ -25,3 +25,13 @@ export function formatFeatureReport(rows: FeatureRow[]): string[] {
   return rows.map(({ feature, on, missing }) =>
     `${`${feature} `.padEnd(width, ".")} ${on ? "ON" : `OFF (missing ${missing.join(", ")})`}`);
 }
+
+// `CLADE_PAY_TO=` in a .env file sets an empty string. Treat that as "not set"
+// so an unfilled line in a copied .env.example never breaks validation.
+export function withoutEmpty(env: Readonly<Record<string, string | undefined>>): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""));
+}
+
+export function dropEmptyEnv(env: NodeJS.ProcessEnv = process.env) {
+  for (const [name, value] of Object.entries(env)) if (value !== undefined && value.trim() === "") delete env[name];
+}

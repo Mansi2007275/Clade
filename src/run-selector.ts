@@ -4,6 +4,9 @@ import { readJsonFile } from "./json-file.ts";
 import { openLedger, parseAccountList } from "./ledger.ts";
 import { liveBalanceForClosedEpoch, selectEpoch, epochSeconds, inferencePriceFloor, type AgentEconomics } from "./selector.ts";
 import { isEntityId } from "./token-report.ts";
+import { dropEmptyEnv } from "./env-report.ts";
+
+dropEmptyEnv();
 
 type FleetMember = { label: string; account: string; price: string; min: string; max: string; ledger?: string; inferenceCapTinybar?: string };
 

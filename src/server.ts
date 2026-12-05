@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { createCladeService } from "./app.ts";
-import { featureReport, formatFeatureReport } from "./env-report.ts";
+import { featureReport, formatFeatureReport, dropEmptyEnv } from "./env-report.ts";
+
+dropEmptyEnv();
 
 const port = Number(process.env.PORT ?? "4021");
 const host = process.env.HOST ?? "127.0.0.1";

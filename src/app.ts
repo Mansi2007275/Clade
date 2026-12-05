@@ -7,16 +7,18 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import express, { type ErrorRequestHandler } from "express";
 import { createPaidFetch } from "./buyer.ts";
 import type { FleetSnapshot } from "./contracts.ts";
+import { withoutEmpty } from "./env-report.ts";
 import { createInference, parseFacts, parseSignal } from "./inference.ts";
 import { openLedger, parseAccountList } from "./ledger.ts";
 import { limitSetting, rateLimit } from "./rate-limit.ts";
 import { inferencePriceFloor } from "./selector.ts";
 import { getTokenReport, isEntityId, TokenReportError } from "./token-report.ts";
 
-export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
+export async function createCladeService(rawEnv: NodeJS.ProcessEnv, dependencies: {
   facilitator?: FacilitatorClient;
   mirrorFetch?: typeof fetch;
 } = {}) {
+  const env = withoutEmpty(rawEnv);
   const payTo = env.CLADE_PAY_TO;
   const priceTinybar = env.CLADE_PRICE_TINYBAR ?? "5000000";
   const route = "/a/quant/tokens/:tokenId";

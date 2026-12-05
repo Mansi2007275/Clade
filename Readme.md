@@ -7,7 +7,7 @@ Requires Node 22 and pnpm 10.34.5. Run these in PowerShell from the repository r
 Clade has no demo or sample-data mode. The dashboard shows only real Hedera testnet data from its ledgers.
 
 1. **Install and build:** `pnpm install --frozen-lockfile; pnpm build`
-2. **Configure:** `Copy-Item .env.example .env`, then fill in the settings you need. Leave unused lines commented out. All `pnpm` scripts load `.env` automatically, and `pnpm buy` loads `buyer.env`.
+2. **Configure:** `Copy-Item .env.example .env`, then fill in the settings you need. Leave unused lines commented out or empty. All `pnpm` scripts load `.env` automatically, and `pnpm buy` loads `buyer.env`.
 3. **Check the setup:** `pnpm run doctor`. Use `run`, because `pnpm doctor` is a built-in pnpm command. It reports which features are on, checks Mirror Node, Blocky402, your `CLADE_PAY_TO` account and a local LLM server, and exits with code 1 if a required check fails.
 4. **Bootstrap the testnet accounts:** save your portal key as `C:\clade-setup\testnet-payer.key`, then run `pnpm bootstrap C:\clade-setup` (a dry run) and `pnpm bootstrap C:\clade-setup --send --out C:\clade-setup\bootstrap-result.json`. Check the result with `pnpm run doctor C:\clade-setup`.
 5. **Run the real rehearsal:** `pnpm build; pnpm rehearsal C:\clade-setup` (see the two-agent rehearsal below). The server prints which features are on when it starts. Then generate the evidence report with `pnpm evidence C:\clade-setup`.

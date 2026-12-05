@@ -1,6 +1,9 @@
 import { Client, Hbar, PrivateKey, TopicMessageSubmitTransaction, Transaction } from "@hiero-ledger/sdk";
 import { normalizeTransactionId, openLedger, parseAccountList } from "./ledger.ts";
 import { isEntityId } from "./token-report.ts";
+import { dropEmptyEnv } from "./env-report.ts";
+
+dropEmptyEnv();
 
 function setting(name: string): string {
   const value = process.env[name];

@@ -1,8 +1,10 @@
 // `pnpm doctor`: checks the local setup and the public Hedera services Clade depends on.
 // Prints variable names only, never their values.
 import { existsSync } from "node:fs";
-import { featureReport, formatFeatureReport } from "./env-report.ts";
+import { featureReport, formatFeatureReport, dropEmptyEnv } from "./env-report.ts";
 import { isEntityId } from "./token-report.ts";
+
+dropEmptyEnv();
 
 const mirror = "https://testnet.mirrornode.hedera.com/api/v1";
 let failed = false;

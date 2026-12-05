@@ -6,6 +6,9 @@ import { PrivateKey } from "@hiero-ledger/sdk";
 import { createCladeService } from "./app.ts";
 import { readJsonFile } from "./json-file.ts";
 import { isEntityId } from "./token-report.ts";
+import { dropEmptyEnv } from "./env-report.ts";
+
+dropEmptyEnv();
 
 async function run() {
   const [input, extra] = process.argv.slice(2);
