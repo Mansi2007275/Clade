@@ -70,11 +70,14 @@ async function run() {
 
   try {
     await serve(forgePort, {
+      CLADE_AGENT_LABEL: "forge",
       CLADE_PAY_TO: forge.id, CLADE_PRICE_TINYBAR: String(cap), CLADE_LEDGER_PATH: join(directory, "forge.sqlite"),
       CLADE_LLM_ENDPOINT: endpoint, CLADE_LLM_MODEL: model, CLADE_LLM_API_KEY: process.env.CLADE_LLM_API_KEY,
       CLADE_LLM_DAILY_CALL_LIMIT: calls,
     });
     await serve(quantPort, {
+      CLADE_AGENT_LABEL: "quant",
+      CLADE_PEER_BOOKS: `forge=${forge.id}=${join(directory, "forge.sqlite")}`,
       CLADE_PAY_TO: quant.id, CLADE_PRICE_TINYBAR: "5000000", CLADE_LEDGER_PATH: join(directory, "quant.sqlite"),
       CLADE_FORGE_URL: `${url(forgePort)}/a/forge/assess`, CLADE_FORGE_ACCOUNT: forge.id, CLADE_QUANT_PRIVATE_KEY: key.toStringDer(),
       CLADE_FORGE_MAX_TINYBAR: String(cap), CLADE_FORGE_DAILY_TINYBAR: String(cap * BigInt(calls)),

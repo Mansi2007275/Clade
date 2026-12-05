@@ -108,3 +108,37 @@ test("quants consume one epoch from a shared selector while retaining separate p
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("/api/books serves this agent's book first and read-only peer books", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "clade-books-"));
+  const forgePath = join(directory, "forge.sqlite");
+  const forge = openLedger(forgePath, new Set(), new Set());
+  forge.record({ transaction: "0.0.31-1796462000-000000001", from: "0.0.30", to: "0.0.31", amountTinybar: "1000000", kind: "revenue" });
+  forge.close();
+  const service = await createCladeService({
+    CLADE_LEDGER_PATH: join(directory, "quant.sqlite"),
+    CLADE_TEAM_ACCOUNTS: "0.0.30,0.0.31",
+    CLADE_PEER_BOOKS: `forge=0.0.31=${forgePath}`,
+  });
+  const plain = await createCladeService({ CLADE_LEDGER_PATH: join(directory, "plain.sqlite") });
+  const server = service.app.listen(0, "127.0.0.1");
+  const other = plain.app.listen(0, "127.0.0.1");
+  await Promise.all([once(server, "listening"), once(other, "listening")]);
+  try {
+    const port = (item: typeof server) => (item.address() as { port: number }).port;
+    const response = await fetch(`http://127.0.0.1:${port(server)}/api/books`);
+    assert.equal(response.status, 200);
+    const { books } = await response.json();
+    assert.deepEqual(books.map(({ label }: { label: string }) => label), ["quant", "forge"]);
+    assert.equal(books[1].account, "0.0.31");
+    assert.equal(books[1].snapshot.entries[0].transaction, "0.0.31-1796462000-000000001");
+    assert.equal(books[1].snapshot.entries[0].classification, "team");
+    assert.equal((await fetch(`http://127.0.0.1:${port(other)}/api/books`)).status, 404);
+    await assert.rejects(createCladeService({ CLADE_LEDGER_PATH: ":memory:", CLADE_PEER_BOOKS: "forge=C:/missing-account.sqlite" }));
+  } finally {
+    await Promise.all([server, other].map((item) => new Promise((resolve) => item.close(resolve))));
+    service.close();
+    plain.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

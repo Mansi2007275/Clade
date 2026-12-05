@@ -78,6 +78,20 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   const selector = env.CLADE_SELECTOR_PATH && env.CLADE_SELECTOR_PATH !== ledgerPath
     ? openLedger(env.CLADE_SELECTOR_PATH, team, independent)
     : ledger;
+  // Read-only peer books, e.g. Forge's ledger shown on the Quant dashboard.
+  // Format: label=account=path,... ; split on the first two "=" only (Windows paths contain ":").
+  const peerBooks = env.CLADE_PEER_BOOKS ? env.CLADE_PEER_BOOKS.split(",").map((item) => {
+    const first = item.indexOf("=");
+    const second = item.indexOf("=", first + 1);
+    const label = item.slice(0, first).trim();
+    const account = item.slice(first + 1, second).trim();
+    const path = item.slice(second + 1).trim();
+    if (first < 1 || second < 0 || !/^[a-z0-9-]{1,32}$/i.test(label) || !isEntityId(account) || account === "0.0.0" || !path) {
+      throw new Error("CLADE_PEER_BOOKS entries must look like label=0.0.x=/absolute/path.sqlite");
+    }
+    return { label, account, ledger: openLedger(path, team, independent) };
+  }) : undefined;
+  const ownLabel = env.CLADE_AGENT_LABEL ?? "quant";
   let reconciling = false;
   async function reconcile() {
     if (reconciling) return;
@@ -123,6 +137,20 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   app.get("/api/ledger", (_request, response) => {
     response.set("Cache-Control", "no-store");
     response.json(ledger.snapshot(hcsTopic));
+  });
+
+  app.get("/api/books", (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    if (!peerBooks) {
+      response.status(404).json({ error: "Peer books are not configured" });
+      return;
+    }
+    response.json({
+      books: [
+        { label: ownLabel, account: payTo ?? null, snapshot: ledger.snapshot(hcsTopic) },
+        ...peerBooks.map(({ label, account, ledger: book }) => ({ label, account, snapshot: book.snapshot(hcsTopic) })),
+      ],
+    });
   });
 
   app.get("/api/fleet", (_request, response) => {
@@ -290,6 +318,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   return {
     app, reconcile, paid: Boolean(payTo),
     close() {
+      for (const peer of peerBooks ?? []) peer.ledger.close();
       if (selector !== ledger) selector.close();
       ledger.close();
     },
