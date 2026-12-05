@@ -17,6 +17,26 @@ const service = await createCladeService(process.env);
 setInterval(() => void service.reconcile(), 7000).unref();
 void service.reconcile();
 
-service.app.listen(port, host, () => {
+const server = service.app.listen(port, host, () => {
   console.log(`Clade listening on http://${host}:${port} (${service.paid ? "Hedera testnet x402" : "free local mode"})`);
 });
+
+// Close the HTTP server and the SQLite ledgers on Ctrl+C so the WAL is checkpointed.
+let stopping = false;
+function shutdown(signal: string) {
+  if (stopping) return;
+  stopping = true;
+  console.log(`${signal} received, closing Clade`);
+  const force = setTimeout(() => process.exit(1), 5000);
+  force.unref();
+  server.close(() => {
+    try {
+      service.close();
+    } finally {
+      process.exit(0);
+    }
+  });
+  server.closeAllConnections?.();
+}
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
