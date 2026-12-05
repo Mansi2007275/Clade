@@ -1,18 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FleetSnapshot, LedgerEntry, LedgerSnapshot } from "../../../../src/contracts";
 import { hbar, request } from "./api";
+import { ago, useCountUp } from "./motion";
 
 type Health = { demo?: boolean };
 type Book = { label: string; account: string | null; snapshot: LedgerSnapshot };
+
+type Highlights = { fresh: Set<string>; verified: Set<string> };
 
 type Result = {
   ledger: LedgerSnapshot | null;
   fleet: FleetSnapshot | null;
   health: Health | null;
   books: Book[] | null;
+  highlights: Map<string, Highlights>;
 };
+
+const REFRESH_MS = 15_000;
+const OWN = "__own__";
+
+function Total({ label, value }: { label: string; value: string | undefined }) {
+  const shown = useCountUp(value);
+  return <article><h2>{label}</h2><strong>{shown === undefined ? "—" : hbar(shown)}</strong></article>;
+}
 
 function teamActivity(entries: LedgerEntry[]) {
   let received = 0n;
@@ -28,11 +40,29 @@ function teamActivity(entries: LedgerEntry[]) {
 export function AgentBooks() {
   const [result, setResult] = useState<Result | null>(null);
   const [generation, setGeneration] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const [updated, setUpdated] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const seen = useRef(new Map<string, Map<string, boolean>>());
+
+  // Marks rows that are new since the last load, or that just turned verified.
+  function diff(label: string, entries: LedgerEntry[]): Highlights {
+    const previous = seen.current.get(label);
+    seen.current.set(label, new Map(entries.map((entry) => [entry.transaction, Boolean(entry.consensusTimestamp)])));
+    const highlights: Highlights = { fresh: new Set(), verified: new Set() };
+    if (!previous) return highlights;
+    for (const entry of entries) {
+      const before = previous.get(entry.transaction);
+      if (before === undefined) highlights.fresh.add(entry.transaction);
+      else if (!before && entry.consensusTimestamp) highlights.verified.add(entry.transaction);
+    }
+    return highlights;
+  }
 
   useEffect(() => {
     let cancelled = false;
+    setBusy(true);
     void Promise.allSettled([
       request<LedgerSnapshot>("/api/ledger"),
       request<FleetSnapshot>("/api/fleet"),
@@ -40,21 +70,37 @@ export function AgentBooks() {
       request<{ books: Book[] }>("/api/books"),
     ]).then(([ledger, fleet, health, books]) => {
       if (cancelled) return;
-      setResult({
+      const next = {
         ledger: ledger.status === "fulfilled" ? ledger.value : null,
         fleet: fleet.status === "fulfilled" ? fleet.value : null,
         health: health.status === "fulfilled" ? health.value : null,
         books: books.status === "fulfilled" ? books.value.books : null,
-      });
-      setLoading(false);
+      };
+      const highlights = new Map<string, Highlights>();
+      if (next.ledger) highlights.set(OWN, diff(OWN, next.ledger.entries));
+      for (const book of next.books ?? []) highlights.set(book.label, diff(book.label, book.snapshot.entries));
+      setResult({ ...next, highlights });
+      setUpdated(Date.now());
+      setBusy(false);
     });
     return () => { cancelled = true; };
   }, [generation]);
+
+  useEffect(() => {
+    const refresh = setInterval(() => {
+      if (document.visibilityState === "visible") setGeneration((current) => current + 1);
+    }, REFRESH_MS);
+    const clock = setInterval(() => setNow(Date.now()), 1000);
+    return () => { clearInterval(refresh); clearInterval(clock); };
+  }, []);
+
+  const loading = result === null;
 
   const demo = result?.health?.demo === true;
   const books = result?.books && result.books.length > 1 ? result.books : null;
   const book = books ? books.find(({ label }) => label === selected) ?? books[0] : undefined;
   const ledger = book ? book.snapshot : result?.ledger;
+  const highlight = result?.highlights.get(book ? book.label : OWN);
   const fleet = result?.fleet;
   const decision = fleet?.decision;
   const publication = fleet?.epochPublication;
@@ -76,22 +122,22 @@ export function AgentBooks() {
         </p>
       )}
       <section className="totals" aria-label="Verified operating metrics">
-        {totals.map(([label, value]) => (
-          <article key={label}><h2>{label}</h2><strong>{value === undefined ? "—" : hbar(value)}</strong></article>
-        ))}
+        {totals.map(([label, value]) => <Total key={label} label={label} value={value} />)}
       </section>
       {ledger && (
         <p className="team-activity">
           Team activity, not counted as revenue: {hbar(team.received)} received, {hbar(team.paid)} paid.
         </p>
       )}
-      <section className="panel" aria-labelledby="settlements-title" aria-busy={loading}>
+      <section className="panel" aria-labelledby="settlements-title" aria-busy={busy}>
         <div className="section-heading">
           <h2 id="settlements-title">Settlements</h2>
-          <button type="button" disabled={loading} onClick={() => {
-            setLoading(true);
-            setGeneration((current) => current + 1);
-          }}>Refresh</button>
+          <div className="refresh">
+            {updated !== null && <span className="updated">{ago(updated, now)}</span>}
+            <button type="button" disabled={busy} onClick={() => setGeneration((current) => current + 1)}>
+              {busy && <span className="spinner" aria-hidden="true" />}Refresh
+            </button>
+          </div>
         </div>
         {books && book && (
           <div className="book-switch" role="group" aria-label="Agent books">
@@ -105,12 +151,17 @@ export function AgentBooks() {
           {loading ? "Loading settlements…" : !ledger ? "Could not load the ledger. Refresh to retry." :
             entries.length ? "" : "There are no payment receipts yet."}
         </p>
+        {loading && (
+          <div className="skeleton-rows" aria-hidden="true">
+            <div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
+          </div>
+        )}
         {entries.length > 0 && (
           <div className="scroll">
             <table>
               <thead><tr><th scope="col">Transaction</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Counterparty</th><th scope="col">Status</th></tr></thead>
               <tbody>{entries.map((entry) => (
-                <tr key={entry.transaction}>
+                <tr key={entry.transaction} className={highlight?.fresh.has(entry.transaction) ? "row-new" : undefined}>
                   <td>{entry.consensusTimestamp && !demo ? (
                     <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(entry.consensusTimestamp)}`} target="_blank" rel="noopener noreferrer">
                       {entry.transaction}
@@ -119,7 +170,8 @@ export function AgentBooks() {
                   <td>{entry.kind === "cost" ? "Input cost" : "Revenue"}</td>
                   <td>{hbar(entry.amountTinybar)}</td>
                   <td>{entry.classification}</td>
-                  <td>
+                  <td className={highlight?.verified.has(entry.transaction) ? "just-verified" : undefined}>
+                    {highlight?.verified.has(entry.transaction) && <span className="tick" aria-hidden="true">✓ </span>}
                     {entry.consensusTimestamp ? "Verified" : "Pending Mirror Node"}
                     {entry.publication && (demo ? <> · HCS #{entry.publication.sequence}</> : <>
                       {" · "}
@@ -133,7 +185,7 @@ export function AgentBooks() {
           </div>
         )}
       </section>
-      <section className="panel" aria-labelledby="fleet-title" aria-busy={loading}>
+      <section className="panel" aria-labelledby="fleet-title" aria-busy={busy}>
         <div className="section-heading">
           <h2 id="fleet-title">Fleet decisions</h2>
           {decision && <span className="network">Epoch {decision.epoch}</span>}
