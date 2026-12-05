@@ -1,6 +1,8 @@
 // `pnpm doctor`: checks the local setup and the public Hedera services Clade depends on.
 // Prints variable names only, never their values.
 import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { readJsonFile } from "./json-file.ts";
 import { featureReport, formatFeatureReport, dropEmptyEnv } from "./env-report.ts";
 import { isEntityId } from "./token-report.ts";
 
@@ -80,6 +82,59 @@ if (endpoint) {
     }
   } catch {
     line(false, "CLADE_LLM_ENDPOINT is not a valid URL");
+  }
+}
+
+// Optional: `pnpm run doctor C:\clade-setup` also checks the bootstrapped setup.
+// Key files are only checked for existence; they are never opened or printed.
+const setup = process.argv[2];
+if (setup) {
+  console.log(`\nSetup folder ${setup}:`);
+  const result = join(setup, "bootstrap-result.json");
+  if (!existsSync(setup)) {
+    line(false, "Setup folder does not exist");
+  } else {
+    line(existsSync(join(setup, "testnet-payer.key")), "testnet-payer.key present");
+    for (const role of ["quant", "forge"]) line(existsSync(join(setup, `testnet-${role}.key`)), `testnet-${role}.key present`);
+    if (!existsSync(result)) {
+      line(false, "bootstrap-result.json missing (run pnpm bootstrap <dir> --send --out <dir>\\bootstrap-result.json)");
+    } else {
+      try {
+        const body = await readJsonFile(result) as { network?: string; payer?: string; quant?: { id?: string }; forge?: { id?: string }; ledgerTopic?: string };
+        const ids = { payer: body.payer, quant: body.quant?.id, forge: body.forge?.id };
+        const valid = body.network === "testnet" && Object.values(ids).every((id) => typeof id === "string" && isEntityId(id) && id !== "0.0.0");
+        line(valid, "bootstrap-result.json names payer, quant and forge on testnet");
+        if (valid) {
+          for (const [role, id] of Object.entries(ids)) {
+            try {
+              const response = await get(`${mirror}/accounts/${id}`);
+              if (!response.ok) {
+                line(false, `${role} ${id} not found on Mirror Node (HTTP ${response.status})`);
+                continue;
+              }
+              const tinybar = BigInt((await response.json() as { balance?: { balance?: number } }).balance?.balance ?? 0);
+              const text = `${role} ${id}: ${tinybar / 100_000_000n}.${String(tinybar % 100_000_000n).padStart(8, "0")} HBAR`;
+              line(role === "payer" && tinybar < 500_000_000n ? "warn" : true, role === "payer" && tinybar < 500_000_000n ? `${text} (below 5 HBAR, top up at the faucet)` : text);
+            } catch {
+              line(false, `Could not look up ${role} ${id} on Mirror Node`);
+            }
+          }
+        }
+        const topic = body.ledgerTopic;
+        if (typeof topic !== "string" || !isEntityId(topic)) {
+          line(false, "bootstrap-result.json has no ledgerTopic");
+        } else {
+          try {
+            const response = await get(`${mirror}/topics/${topic}`);
+            line(response.ok, `Ledger topic ${topic} ${response.ok ? "exists" : `not found (HTTP ${response.status})`}`);
+          } catch {
+            line(false, `Could not look up topic ${topic}`);
+          }
+        }
+      } catch {
+        line(false, "bootstrap-result.json is not valid JSON");
+      }
+    }
   }
 }
 
