@@ -37,6 +37,20 @@ function teamActivity(entries: LedgerEntry[]) {
   return { received: String(received), paid: String(paid) };
 }
 
+// Marks rows that are new since the last load, or that just turned verified.
+function diffEntries(seen: Map<string, Map<string, boolean>>, label: string, entries: LedgerEntry[]): Highlights {
+  const previous = seen.get(label);
+  seen.set(label, new Map(entries.map((entry) => [entry.transaction, Boolean(entry.consensusTimestamp)])));
+  const highlights: Highlights = { fresh: new Set(), verified: new Set() };
+  if (!previous) return highlights;
+  for (const entry of entries) {
+    const before = previous.get(entry.transaction);
+    if (before === undefined) highlights.fresh.add(entry.transaction);
+    else if (!before && entry.consensusTimestamp) highlights.verified.add(entry.transaction);
+  }
+  return highlights;
+}
+
 export function AgentBooks() {
   const [result, setResult] = useState<Result | null>(null);
   const [generation, setGeneration] = useState(0);
@@ -46,20 +60,7 @@ export function AgentBooks() {
   const [now, setNow] = useState(() => Date.now());
   const seen = useRef(new Map<string, Map<string, boolean>>());
 
-  // Marks rows that are new since the last load, or that just turned verified.
-  function diff(label: string, entries: LedgerEntry[]): Highlights {
-    const previous = seen.current.get(label);
-    seen.current.set(label, new Map(entries.map((entry) => [entry.transaction, Boolean(entry.consensusTimestamp)])));
-    const highlights: Highlights = { fresh: new Set(), verified: new Set() };
-    if (!previous) return highlights;
-    for (const entry of entries) {
-      const before = previous.get(entry.transaction);
-      if (before === undefined) highlights.fresh.add(entry.transaction);
-      else if (!before && entry.consensusTimestamp) highlights.verified.add(entry.transaction);
-    }
-    return highlights;
-  }
-
+  // biome-ignore lint/correctness/useExhaustiveDependencies: generation is the manual and auto refresh trigger
   useEffect(() => {
     let cancelled = false;
     setBusy(true);
@@ -77,8 +78,8 @@ export function AgentBooks() {
         books: books.status === "fulfilled" ? books.value.books : null,
       };
       const highlights = new Map<string, Highlights>();
-      if (next.ledger) highlights.set(OWN, diff(OWN, next.ledger.entries));
-      for (const book of next.books ?? []) highlights.set(book.label, diff(book.label, book.snapshot.entries));
+      if (next.ledger) highlights.set(OWN, diffEntries(seen.current, OWN, next.ledger.entries));
+      for (const book of next.books ?? []) highlights.set(book.label, diffEntries(seen.current, book.label, book.snapshot.entries));
       setResult({ ...next, highlights });
       setUpdated(Date.now());
       setBusy(false);
@@ -138,6 +139,7 @@ export function AgentBooks() {
           </div>
         </div>
         {books && book && (
+          // biome-ignore lint/a11y/useSemanticElements: styled toggle group; a fieldset would add form semantics and default borders
           <div className="book-switch" role="group" aria-label="Agent books">
             {books.map(({ label }) => (
               <button key={label} type="button" aria-pressed={label === book.label}
