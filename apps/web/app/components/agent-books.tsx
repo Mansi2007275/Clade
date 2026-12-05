@@ -129,8 +129,6 @@ export function AgentBooks() {
           Team activity, not counted as revenue: {hbar(team.received)} received, {hbar(team.paid)} paid.
         </p>
       )}
-      <section className="panel" aria-labelledby="settlements-title" aria-busy={busy}>
-
       <section id="settlements" className="panel" aria-labelledby="settlements-title" aria-busy={loading}>
 
         <div className="section-heading">
@@ -190,7 +188,6 @@ export function AgentBooks() {
         )}
       </section>
 
-      <section className="panel" aria-labelledby="fleet-title" aria-busy={busy}>
       <section id="fleet" className="panel" aria-labelledby="fleet-title" aria-busy={loading}>
 
         <div className="section-heading">
