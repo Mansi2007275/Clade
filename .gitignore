@@ -3,6 +3,10 @@ dist/
 .env
 .env.*
 !.env.example
+*.env
+buyer.env
+*.key
+!*.env.example
 
 data/
 apps/web/.next/
