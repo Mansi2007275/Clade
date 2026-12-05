@@ -35,7 +35,7 @@ function stringList(value: unknown): value is string[] {
     value.every((element) => typeof element === "string" && element.length <= 150);
 }
 
-export function createInference(endpoint: URL, apiKey: string | undefined, model: string, get = fetch) {
+export function createInference(endpoint: URL, apiKey: string | undefined, model: string, get = fetch, retryDelayMs = 1500) {
   const loopback = endpoint.protocol === "http:" && ["127.0.0.1", "[::1]"].includes(endpoint.hostname);
   if ((!loopback && endpoint.protocol !== "https:") || endpoint.username || endpoint.password || endpoint.hash) {
     throw new Error("Forge inference endpoint must use HTTPS or an explicit loopback HTTP address");
@@ -50,11 +50,14 @@ export function createInference(endpoint: URL, apiKey: string | undefined, model
     } },
   } : { type: "json_object" };
   return async (facts: TokenFacts) => {
-    const response = await get(endpoint, {
+    // One deadline for all attempts. A briefly overloaded provider (429/503) is retried
+    // up to twice, so a temporary spike does not burn one of Forge's daily calls.
+    const signal = AbortSignal.timeout(loopback ? 25_000 : 15_000);
+    const request = () => get(endpoint, {
       method: "POST",
       redirect: "error",
       headers,
-      signal: AbortSignal.timeout(loopback ? 25_000 : 15_000),
+      signal,
       body: JSON.stringify({
         model,
         temperature: 0,
@@ -69,6 +72,11 @@ export function createInference(endpoint: URL, apiKey: string | undefined, model
         ],
       }),
     });
+    let response = await request();
+    for (let attempt = 1; attempt < 3 && (response.status === 429 || response.status === 503); attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs * attempt));
+      response = await request();
+    }
     if (!response.ok) throw new Error("Inference provider is unavailable");
     const body = await response.json();
     const content = body?.choices?.[0]?.message?.content;
