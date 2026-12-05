@@ -83,3 +83,19 @@ test("HCS outbox only queues verified receipts and keeps the original transactio
     ledger.close();
   }
 });
+
+test("the ledger lists pending receipts before verified ones", async () => {
+  const ledger = openLedger(":memory:", new Set([receipt.to]), new Set([receipt.from]));
+  try {
+    ledger.record(receipt);
+    await ledger.reconcile(async () => Response.json({ transactions: [mirror] }));
+    const pending = { ...receipt, transaction: "0.0.3-1796458999-000000001" };
+    ledger.record(pending);
+    const entries = ledger.snapshot().entries;
+    assert.equal(entries[0]?.transaction, pending.transaction);
+    assert.equal(entries[0]?.consensusTimestamp, null);
+    assert.equal(entries[1]?.consensusTimestamp, timestamp);
+  } finally {
+    ledger.close();
+  }
+});

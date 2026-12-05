@@ -135,7 +135,7 @@ export function openLedger(path: string, team: ReadonlySet<string>, independent:
   const mark = db.prepare("UPDATE settlements SET consensus_timestamp = ? WHERE tx = ? AND consensus_timestamp IS NULL");
   const attempt = db.prepare("UPDATE settlements SET attempted_at = ? WHERE tx = ?");
   const pending = db.prepare("SELECT * FROM settlements WHERE consensus_timestamp IS NULL ORDER BY attempted_at LIMIT 10");
-  const all = db.prepare("SELECT * FROM settlements ORDER BY consensus_timestamp DESC, tx LIMIT 100");
+  const all = db.prepare("SELECT * FROM settlements ORDER BY consensus_timestamp IS NOT NULL, consensus_timestamp DESC, tx LIMIT 100");
   const totals = db.prepare("SELECT sender, recipient, tinybar, kind FROM settlements WHERE consensus_timestamp IS NOT NULL");
 
   const reserve = db.prepare(`
