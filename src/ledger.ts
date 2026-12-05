@@ -136,6 +136,7 @@ export function openLedger(path: string, team: ReadonlySet<string>, independent:
   const attempt = db.prepare("UPDATE settlements SET attempted_at = ? WHERE tx = ?");
   const pending = db.prepare("SELECT * FROM settlements WHERE consensus_timestamp IS NULL ORDER BY attempted_at LIMIT 10");
   const all = db.prepare("SELECT * FROM settlements ORDER BY consensus_timestamp IS NOT NULL, consensus_timestamp DESC, tx LIMIT 100");
+  const settlementPublication = db.prepare("SELECT sequence FROM publications WHERE topic = ? AND settlement = ? AND sequence IS NOT NULL");
   const totals = db.prepare("SELECT sender, recipient, tinybar, kind FROM settlements WHERE consensus_timestamp IS NOT NULL");
 
   const reserve = db.prepare(`
@@ -332,7 +333,7 @@ export function openLedger(path: string, team: ReadonlySet<string>, independent:
         if (timestamp) mark.run(timestamp, receipt.transaction);
       }
     },
-    snapshot(): LedgerSnapshot {
+    snapshot(topic?: string): LedgerSnapshot {
       let externalRevenue = 0n;
       let externalCost = 0n;
       let unclassifiedCost = 0n;
@@ -348,7 +349,12 @@ export function openLedger(path: string, team: ReadonlySet<string>, independent:
         externalRevenueTinybar: String(externalRevenue),
         externalCostTinybar: String(externalCost),
         unclassifiedCostTinybar: String(unclassifiedCost),
-        entries: all.all().map(entry),
+        entries: all.all().map((row) => {
+          const item = entry(row);
+          if (!topic) return item;
+          const published = settlementPublication.get(topic, item.transaction);
+          return { ...item, publication: published ? { topic, sequence: published.sequence as string } : null };
+        }),
       };
     },
     settlementPublications: publicationQueue("settlements", "publications", "settlement", entry),

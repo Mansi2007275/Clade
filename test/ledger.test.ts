@@ -77,8 +77,12 @@ test("HCS outbox only queues verified receipts and keeps the original transactio
     assert.equal(ledger.settlementPublications.prepare(topic, receipt.transaction, hcsTx, Uint8Array.of(1)), true);
     assert.equal(ledger.settlementPublications.prepare(topic, receipt.transaction, "0.0.11@1796458582.908000387", Uint8Array.of(2)), false);
     assert.deepEqual(ledger.settlementPublications.next(topic)?.signed, Uint8Array.of(1));
+    assert.equal(ledger.snapshot(topic).entries[0]?.publication, null);
     assert.equal(ledger.settlementPublications.complete(topic, receipt.transaction, hcsTx, "3"), true);
     assert.equal(ledger.settlementPublications.next(topic), undefined);
+    assert.deepEqual(ledger.snapshot(topic).entries[0]?.publication, { topic, sequence: "3" });
+    assert.equal(ledger.snapshot("0.0.881").entries[0]?.publication, null);
+    assert.equal("publication" in (ledger.snapshot().entries[0] ?? {}), false);
   } finally {
     ledger.close();
   }

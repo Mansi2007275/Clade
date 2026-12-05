@@ -49,6 +49,7 @@ async function run() {
     CLADE_SELECTOR_PATH: join(directory, "selector.sqlite"),
     CLADE_SELECTOR_ENFORCE: "1",
     CLADE_GENEALOGY_TOPIC: process.env.CLADE_GENEALOGY_TOPIC,
+    CLADE_HCS_TOPIC: process.env.CLADE_HCS_TOPIC,
   };
 
   const close: Array<() => Promise<void>> = [];

@@ -43,6 +43,10 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   if (genealogyTopic !== undefined && (!isEntityId(genealogyTopic) || genealogyTopic === "0.0.0")) {
     throw new Error("CLADE_GENEALOGY_TOPIC must be a Hedera testnet topic ID");
   }
+  const hcsTopic = env.CLADE_HCS_TOPIC;
+  if (hcsTopic !== undefined && (!isEntityId(hcsTopic) || hcsTopic === "0.0.0")) {
+    throw new Error("CLADE_HCS_TOPIC must be a Hedera testnet topic ID");
+  }
 
   const provider = env.CLADE_LLM_ENDPOINT ? {
     infer: createInference(new URL(env.CLADE_LLM_ENDPOINT), env.CLADE_LLM_API_KEY, required("CLADE_LLM_MODEL")),
@@ -118,7 +122,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
 
   app.get("/api/ledger", (_request, response) => {
     response.set("Cache-Control", "no-store");
-    response.json(ledger.snapshot());
+    response.json(ledger.snapshot(hcsTopic));
   });
 
   app.get("/api/fleet", (_request, response) => {
