@@ -1,42 +1,67 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FleetSnapshot, LedgerSnapshot } from "../../../../src/contracts";
+import type { FleetSnapshot, LedgerEntry, LedgerSnapshot } from "../../../../src/contracts";
 import { hbar, request } from "./api";
+
+type Health = { demo?: boolean };
+type Book = { label: string; account: string | null; snapshot: LedgerSnapshot };
 
 type Result = {
   ledger: LedgerSnapshot | null;
   fleet: FleetSnapshot | null;
+  health: Health | null;
+  books: Book[] | null;
 };
+
+function teamActivity(entries: LedgerEntry[]) {
+  let received = 0n;
+  let paid = 0n;
+  for (const entry of entries) {
+    if (entry.classification !== "team" || !entry.consensusTimestamp) continue;
+    if (entry.kind === "revenue") received += BigInt(entry.amountTinybar);
+    else paid += BigInt(entry.amountTinybar);
+  }
+  return { received: String(received), paid: String(paid) };
+}
 
 export function AgentBooks() {
   const [result, setResult] = useState<Result | null>(null);
   const [generation, setGeneration] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     void Promise.allSettled([
       request<LedgerSnapshot>("/api/ledger"),
       request<FleetSnapshot>("/api/fleet"),
-    ]).then(([ledger, fleet]) => {
+      request<Health>("/health"),
+      request<{ books: Book[] }>("/api/books"),
+    ]).then(([ledger, fleet, health, books]) => {
       if (cancelled) return;
       setResult({
         ledger: ledger.status === "fulfilled" ? ledger.value : null,
         fleet: fleet.status === "fulfilled" ? fleet.value : null,
+        health: health.status === "fulfilled" ? health.value : null,
+        books: books.status === "fulfilled" ? books.value.books : null,
       });
       setLoading(false);
     });
     return () => { cancelled = true; };
   }, [generation]);
 
-  const ledger = result?.ledger;
+  const demo = result?.health?.demo === true;
+  const books = result?.books && result.books.length > 1 ? result.books : null;
+  const book = books ? books.find(({ label }) => label === selected) ?? books[0] : undefined;
+  const ledger = book ? book.snapshot : result?.ledger;
   const fleet = result?.fleet;
   const decision = fleet?.decision;
   const publication = fleet?.epochPublication;
   const entries = ledger?.entries ?? [];
   const births = fleet?.births ?? [];
   const retirements = fleet?.retirements ?? [];
+  const team = teamActivity(entries);
   const totals = [
     ["External revenue", ledger?.externalRevenueTinybar],
     ["External input cost", ledger?.externalCostTinybar],
@@ -45,11 +70,21 @@ export function AgentBooks() {
 
   return (
     <>
+      {demo && (
+        <p className="demo-banner" role="note">
+          Sample data for a UI preview. These are not Hedera transactions.
+        </p>
+      )}
       <section className="totals" aria-label="Verified operating metrics">
         {totals.map(([label, value]) => (
           <article key={label}><h2>{label}</h2><strong>{value === undefined ? "—" : hbar(value)}</strong></article>
         ))}
       </section>
+      {ledger && (
+        <p className="team-activity">
+          Team activity, not counted as revenue: {hbar(team.received)} received, {hbar(team.paid)} paid.
+        </p>
+      )}
       <section className="panel" aria-labelledby="settlements-title" aria-busy={loading}>
         <div className="section-heading">
           <h2 id="settlements-title">Settlements</h2>
@@ -58,6 +93,14 @@ export function AgentBooks() {
             setGeneration((current) => current + 1);
           }}>Refresh</button>
         </div>
+        {books && book && (
+          <div className="book-switch" role="group" aria-label="Agent books">
+            {books.map(({ label }) => (
+              <button key={label} type="button" aria-pressed={label === book.label}
+                onClick={() => setSelected(label)}>{label}</button>
+            ))}
+          </div>
+        )}
         <p role="status">
           {loading ? "Loading settlements…" : !ledger ? "Could not load the ledger. Refresh to retry." :
             entries.length ? "" : "There are no payment receipts yet."}
@@ -68,7 +111,7 @@ export function AgentBooks() {
               <thead><tr><th scope="col">Transaction</th><th scope="col">Type</th><th scope="col">Amount</th><th scope="col">Counterparty</th><th scope="col">Status</th></tr></thead>
               <tbody>{entries.map((entry) => (
                 <tr key={entry.transaction}>
-                  <td>{entry.consensusTimestamp ? (
+                  <td>{entry.consensusTimestamp && !demo ? (
                     <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(entry.consensusTimestamp)}`} target="_blank" rel="noopener noreferrer">
                       {entry.transaction}
                     </a>
@@ -76,7 +119,14 @@ export function AgentBooks() {
                   <td>{entry.kind === "cost" ? "Input cost" : "Revenue"}</td>
                   <td>{hbar(entry.amountTinybar)}</td>
                   <td>{entry.classification}</td>
-                  <td>{entry.consensusTimestamp ? "Verified" : "Pending Mirror Node"}</td>
+                  <td>
+                    {entry.consensusTimestamp ? "Verified" : "Pending Mirror Node"}
+                    {entry.publication && (demo ? <> · HCS #{entry.publication.sequence}</> : <>
+                      {" · "}
+                      <a href={`https://testnet.mirrornode.hedera.com/api/v1/topics/${encodeURIComponent(entry.publication.topic)}/messages/${encodeURIComponent(entry.publication.sequence)}`}
+                        target="_blank" rel="noopener noreferrer">HCS #{entry.publication.sequence}</a>
+                    </>)}
+                  </td>
                 </tr>
               ))}</tbody>
             </table>
@@ -92,7 +142,7 @@ export function AgentBooks() {
           <>
             <ul className="evidence" aria-label="Epoch evidence">
               <li><a href={`/api/fleet/epochs/${decision.epoch}`} target="_blank" rel="noopener noreferrer">Decision JSON</a></li>
-              <li>{publication ? (
+              <li>{publication && !demo ? (
                 <a href={`https://testnet.mirrornode.hedera.com/api/v1/topics/${encodeURIComponent(publication.topic)}/messages/${encodeURIComponent(publication.sequence)}`}
                   target="_blank" rel="noopener noreferrer">HCS message #{publication.sequence}</a>
               ) : "No HCS message recorded"}</li>
@@ -129,7 +179,7 @@ export function AgentBooks() {
                   <td>{birth.parent}</td>
                   <td>{hbar(birth.seedTinybar)}</td>
                   <td>{birth.consensusTimestamp && birth.account ? (
-                    <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(birth.consensusTimestamp)}`}
+                    demo ? birth.account : <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(birth.consensusTimestamp)}`}
                       target="_blank" rel="noopener noreferrer">{birth.account}</a>
                   ) : "Pending Mirror Node"}</td>
                 </tr>
@@ -148,8 +198,8 @@ export function AgentBooks() {
                   <td>{retirement.epoch}</td>
                   <td>{retirement.treasury}</td>
                   <td>{hbar(retirement.sweptTinybar)}</td>
-                  <td><a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(retirement.consensusTimestamp)}`}
-                    target="_blank" rel="noopener noreferrer">{retirement.transaction}</a></td>
+                  <td>{demo ? retirement.transaction : <a href={`https://hashscan.io/testnet/transaction/${encodeURIComponent(retirement.consensusTimestamp)}`}
+                    target="_blank" rel="noopener noreferrer">{retirement.transaction}</a>}</td>
                 </tr>
               ))}</tbody>
             </table>
