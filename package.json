@@ -26,7 +26,8 @@
     "bootstrap": "node --env-file-if-exists=.env --experimental-strip-types src/bootstrap.ts",
     "rehearsal": "node --env-file-if-exists=.env dist/rehearsal.js",
     "birth": "node --env-file-if-exists=.env --experimental-strip-types src/birth.ts",
-    "retire": "node --env-file-if-exists=.env --experimental-strip-types src/retire.ts"
+    "retire": "node --env-file-if-exists=.env --experimental-strip-types src/retire.ts",
+    "doctor": "node --env-file-if-exists=.env --experimental-strip-types src/doctor.ts"
   },
   "dependencies": {
     "@bloxchain/contracts": "2.0.0",

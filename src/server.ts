@@ -1,8 +1,15 @@
+import { existsSync } from "node:fs";
 import { createCladeService } from "./app.ts";
+import { featureReport, formatFeatureReport } from "./env-report.ts";
 
 const port = Number(process.env.PORT ?? "4021");
 const host = process.env.HOST ?? "127.0.0.1";
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PORT must be between 1 and 65535");
+
+if (!existsSync(new URL("../.env", import.meta.url))) {
+  console.warn("No .env file found. Copy .env.example to .env to configure Clade (running with defaults).");
+}
+for (const line of formatFeatureReport(featureReport(process.env))) console.log(line);
 
 const service = await createCladeService(process.env);
 setInterval(() => void service.reconcile(), 7000).unref();
