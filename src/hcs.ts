@@ -45,6 +45,10 @@ async function publish() {
   if (kind !== "settlement" && kind !== "birth" && kind !== "retirement" && kind !== "epoch") {
     throw new Error("Usage: pnpm publish:hcs [settlement|birth|retirement|epoch]");
   }
+  if (kind === "settlement" && !process.env.CLADE_TEAM_ACCOUNTS?.trim()) {
+    throw new Error("Set CLADE_TEAM_ACCOUNTS (and CLADE_INDEPENDENT_ACCOUNTS) as on the service before publishing settlements; " +
+      "otherwise the HCS message would permanently record them as unclassified");
+  }
   const topic = entity(kind === "settlement" ? "CLADE_HCS_TOPIC" : "CLADE_GENEALOGY_TOPIC");
   const account = entity("CLADE_HCS_OPERATOR");
   const feeTinybar = setting("CLADE_HCS_MAX_FEE_TINYBAR");
@@ -75,6 +79,10 @@ async function publish() {
     const message = JSON.stringify(kind === "settlement"
       ? { v: 1, ...next.entry }
       : { v: 1, event: events[kind], ...next.entry });
+    if (kind === "settlement") {
+      const entry = next.entry as { transaction: string; kind: string; classification: string };
+      console.log(JSON.stringify({ transaction: entry.transaction, kind: entry.kind, classification: entry.classification }));
+    }
     if (!next.signed) {
       let transaction = new TopicMessageSubmitTransaction()
         .setTopicId(topic).setMessage(message).setMaxChunks(1)
