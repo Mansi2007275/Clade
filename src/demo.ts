@@ -5,6 +5,8 @@
 //   it prints the pay link and waits until Mirror Node shows a new prediction paid by an account outside
 //   CLADE_TEAM_ACCOUNTS.
 // - The kill-switch test (PAUSE, then RESUME) is ADMIN-TRIGGERED: it posts to the control topic with the operator key.
+// - `pnpm demo --team-rehearsal` also accepts a purchase from a team wallet (made by a person in the browser), for
+//   rehearsals and recordings. It is labelled TEAM REHEARSAL everywhere and never counts as external revenue.
 import { spawnSync } from "node:child_process";
 import { parseAccountList } from "./ledger.ts";
 
@@ -21,7 +23,7 @@ async function api<T>(path: string): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-type Prediction = { hash: string; paymentTxId: string; direction: string; probability: number; referencePriceAtCreate: number; targetAt: number;
+type Prediction = { hash: string; inference?: { forgePaymentTxId: string; model: string; promptTokens: number; completionTokens: number; costUsd: number | null; rationale: string }; paymentTxId: string; direction: string; probability: number; referencePriceAtCreate: number; targetAt: number;
   commit: { topic: string; sequence: number }; grade?: { brier: number; outcome: number; observedUsd: number; sequence: number } };
 type LedgerEntry = { transaction: string; from: string; to: string; kind: string; amountTinybar: string; classification: string;
   consensusTimestamp?: string | null; hcsSequence?: string | null };
@@ -43,6 +45,8 @@ async function payer(transaction: string) {
 
 async function demo() {
   if (!origin) throw new Error("Set CLADE_PUBLIC_ORIGIN");
+  const rehearsal = process.argv.includes("--team-rehearsal");
+  if (rehearsal) console.log("*** TEAM REHEARSAL: a team wallet purchase is accepted for this run. It is internal, not external revenue. ***");
   const team = parseAccountList(process.env.CLADE_TEAM_ACCOUNTS);
   for (const id of [process.env.CLADE_HCS_OPERATOR, process.env.CLADE_QUANT_ACCOUNT, process.env.CLADE_FORGE_ACCOUNT, process.env.CLADE_TREASURY_ACCOUNT]) if (id) team.add(id);
 
@@ -67,6 +71,11 @@ async function demo() {
       const from = await payer(item.paymentTxId);
       if (!from) continue;
       before.add(item.hash);
+      if (team.has(from) && rehearsal) {
+        bought = item;
+        console.log(`TEAM REHEARSAL purchase by ${from} (internal, builder money, not external revenue)`);
+        continue;
+      }
       if (team.has(from)) {
         console.log(`New prediction paid by team account ${from}: internal, not counted. Still waiting for an external buyer.`);
         continue;
@@ -80,17 +89,21 @@ async function demo() {
   console.log(`HCS commit: ${topicMessage(bought.commit.topic, bought.commit.sequence)} (before delivery)`);
   console.log(`Prediction: HBAR/USD ${bought.direction} p=${bought.probability} ref=$${bought.referencePriceAtCreate}`);
 
-  step("3. Quant pays Forge (x402, agent to agent)");
-  const ledger = await api<{ externalPayerCount: number; externalRevenueTinybar: string; entries: LedgerEntry[] }>("/api/ledger");
-  const forgeCost = ledger.entries.filter((entry) => entry.kind === "cost" && entry.to === process.env.CLADE_FORGE_ACCOUNT).at(-1);
-  console.log(forgeCost ? `Latest Quant -> Forge payment: ${tx(forgeCost.transaction)} [${status(forgeCost)}]`
-    : "No Quant -> Forge payment yet. Predictions do not call Forge yet (P0-2 pending).");
+  step("3. Quant pays Forge for this prediction (x402, agent to agent)");
+  const ledger = await api<{ externalPayerCount: number; externalRevenueTinybar: string; entries: LedgerEntry[];
+    books?: { fleet: Record<string, string | number> } }>("/api/ledger");
+  if (bought.inference) {
+    const forgeEntry = ledger.entries.find((entry) => entry.transaction === bought!.inference!.forgePaymentTxId);
+    console.log(`Forge payment: ${tx(bought.inference.forgePaymentTxId)} [${forgeEntry ? status(forgeEntry) : "pending"}]`);
+    console.log(`Model ${bought.inference.model}, ${bought.inference.promptTokens} + ${bought.inference.completionTokens} tokens, LLM cost ${bought.inference.costUsd ?? "price not configured"} USD`);
+    console.log(`Rationale: ${bought.inference.rationale}`);
+  } else console.log("This prediction has no Forge payment recorded.");
 
   step("4. Ledger status");
   for (const entry of ledger.entries.slice(-6)) {
     console.log(`${entry.kind.padEnd(7)} ${entry.from} -> ${entry.to} ${entry.amountTinybar} tinybar  ${entry.classification.padEnd(11)} [${status(entry)}]  ${tx(entry.transaction)}`);
   }
-  console.log(`Unique external payers: ${ledger.externalPayerCount}, external revenue: ${ledger.externalRevenueTinybar} tinybar`);
+  if (ledger.books) console.log(`Fleet P&L: ${JSON.stringify(ledger.books.fleet)}`);
 
   step("5. Grade (Kraken HBAR/USD 1-minute close at the horizon, Brier score, on HCS)");
   while (!bought.grade) {
@@ -118,6 +131,12 @@ async function demo() {
   step("8. Treasurer decision");
   const audit = await api<Record<string, unknown>[]>("/api/treasury/audit");
   console.log(audit.length ? JSON.stringify(audit.at(-1), null, 2) : "No treasurer decision recorded in this ledger yet.");
+
+  const pnl = await api<{ trades: Record<string, unknown>[]; adviserTradeScores: Record<string, number> }>("/api/treasury/pnl").catch(() => undefined);
+  if (pnl) {
+    for (const trade of pnl.trades) console.log(`Trade epoch ${trade.epoch}: P&L ${trade.pnlTinybar} tinybar (marked to market on SaucerSwap)`);
+    console.log(`Adviser trade scores (feed the next epoch's adviser ranking): ${JSON.stringify(pnl.adviserTradeScores)}`);
+  }
 
   step("9. Kill switch (ADMIN-TRIGGERED: operator posts PAUSE, then RESUME)");
   for (const action of ["pause", "resume"] as const) {

@@ -11,3 +11,4 @@ apps/web/next-env.d.ts
 .vercel/
 vercel-api/
 *.tsbuildinfo
+apps/web/preview-out/

@@ -58,7 +58,7 @@ export type BirthGates = { minExternalPayers: number; minGradedPredictions: numb
 export function birthGatesFromEnv(env: NodeJS.ProcessEnv = process.env): BirthGates {
   const count = (name: string) => {
     const value = env[name] ?? "0";
-    if (!/^d{1,6}$/.test(value)) throw new Error(`${name} must be a whole number`);
+    if (!/^\d{1,6}$/.test(value)) throw new Error(`${name} must be a whole number`);
     return Number(value);
   };
   return { minExternalPayers: count("CLADE_BIRTH_MIN_EXTERNAL_PAYERS"), minGradedPredictions: count("CLADE_BIRTH_MIN_GRADED_PREDICTIONS") };

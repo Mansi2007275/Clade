@@ -9,6 +9,8 @@ import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import express, { type ErrorRequestHandler } from "express";
 import { createPaidFetch, PaidRequestError } from "./buyer.ts";
 import { createControlTopic } from "./control-topic.ts";
+import { mountTreasuryReadApi } from "./treasury-read-api.ts";
+import { identityClient } from "./identity.ts";
 import { ledgerCsv } from "./ledger-csv.ts";
 import { hbarCloses, makeForecast, marketSource, type Forecast } from "./forecast.ts";
 import type { FleetSnapshot, TreasuryAuditDecision } from "./contracts.ts";
@@ -136,7 +138,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
   const usdPrice = (name: string) => {
     const value = env[name];
     if (value === undefined || value === "") return undefined;
-    if (!/^d{1,4}(?:.d{1,6})?$/.test(value)) throw new Error(`${name} must be a USD amount per million tokens`);
+    if (!/^\d{1,4}(?:\.\d{1,6})?$/.test(value)) throw new Error(`${name} must be a USD amount per million tokens`);
     return Number(value);
   };
   // Forge explains each sold prediction with the LLM and records the provider's real token usage.
@@ -210,7 +212,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
 
   const web = new URL("../apps/web/out/", import.meta.url);
   const scriptHashes = new Set<string>();
-  for (const page of ["index.html", "dashboard/index.html", "404.html"]) {
+  for (const page of ["index.html", "dashboard/index.html", "404.html", "predict/index.html", "profit/index.html", "trading/index.html", "evolution/index.html", "proof/index.html"]) {
     const file = new URL(page, web);
     if (!existsSync(file)) continue;
     for (const [, script = ""] of readFileSync(file, "utf8").matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)) {
@@ -246,7 +248,7 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
 
   // Bloxchain governed child-name request (P0-5): live state from Sepolia, cached for a minute.
   let governance: { at: number; value: unknown } | undefined;
-  if (env.CLADE_BLOX_PENDING_REQUEST && /^[1-9]d{0,9}$/.test(env.CLADE_BLOX_PENDING_REQUEST)) app.get("/api/governance", async (_request, response) => {
+  if (env.CLADE_BLOX_PENDING_REQUEST && /^[1-9]\d{0,9}$/.test(env.CLADE_BLOX_PENDING_REQUEST)) app.get("/api/governance", async (_request, response) => {
     response.set("Cache-Control", "no-store");
     try {
       if (!governance || Date.now() - governance.at > 60_000) {
@@ -274,6 +276,27 @@ export async function createCladeService(env: NodeJS.ProcessEnv, dependencies: {
     response.set("Cache-Control", "no-store");
     response.json(snapshot());
   });
+
+  // P1-6 feedback, live: each published swap marked to market on SaucerSwap, and the advisers' trade scores.
+  let tradeCache: { at: number; value: unknown } | undefined;
+  if (dependencies.treasuryAudit) app.get("/api/treasury/pnl", async (_request, response) => {
+    response.set("Cache-Control", "no-store");
+    try {
+      if (!tradeCache || Date.now() - tradeCache.at > 60_000) {
+        const [{ markTrades, tradeScores, tradeWeight }, { identityClient }] = await Promise.all([import("./trade-pnl.ts"), import("./identity.ts")]);
+        const trades = await markTrades(identityClient(), dependencies.treasuryAudit!());
+        tradeCache = { at: Date.now(), value: { source: "SaucerSwap V1 getAmountsOut SAUCE -> WHBAR", tradeWeight, trades,
+          adviserTradeScores: Object.fromEntries(tradeScores(trades)), markedAt: new Date().toISOString() } };
+      }
+      response.json(tradeCache.value);
+    } catch {
+      response.status(502).json({ error: "Could not mark treasury trades to market" });
+    }
+  });
+
+  // Read-only /trading data: treasury balances, guards, SaucerSwap wiring and quote, Kraken HBAR/USD. Never swaps.
+  let readClient: ReturnType<typeof identityClient> | undefined;
+  mountTreasuryReadApi(app, { env, control, client: () => (readClient ??= identityClient()) });
 
   app.get("/api/treasury/audit", (_request, response) => {
     response.set("Cache-Control", "no-store").json(dependencies.treasuryAudit?.() ?? null);
