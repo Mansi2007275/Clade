@@ -23,6 +23,7 @@ export default function Dashboard() {
         <a href="#genealogy">Genealogy</a>
         <a href="#lineage">Parent vs child</a>
         <a href="#treasury">Treasury audit</a>
+        <a href="#trading">Trading desk</a>
         <a href="#token-report">Token report</a>
       </nav>
       <DashboardWorkspace />
