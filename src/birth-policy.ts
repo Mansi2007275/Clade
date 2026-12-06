@@ -1,7 +1,8 @@
 import type { EpochDecision, FleetBirth, FleetBootstrap } from "./contracts.ts";
 import { isEntityId } from "./token-report.ts";
 
-export const birthFeeCap = 200_000_000n;
+// Maximum AccountCreate fee the parent may pay; testnet value set by CLADE_BIRTH_FEE_CAP_TINYBAR.
+export const birthFeeCap = BigInt(process.env.CLADE_BIRTH_FEE_CAP_TINYBAR ?? "200000000");
 
 export function checkBirthFunding(decision: EpochDecision, balance: bigint) {
   const child = decision.childCandidate;

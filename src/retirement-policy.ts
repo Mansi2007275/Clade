@@ -24,7 +24,8 @@ export function confirmedRetirement(
   if (!retired.transaction.startsWith(`${retired.account}-`)) return;
   for (const row of body.transactions) {
     if (row?.transaction_id !== retired.transaction || row.entity_id !== retired.account ||
-        row.name !== "CRYPTODELETE" || row.result !== "SUCCESS" || row.nonce !== 0 || row.scheduled !== false ||
+        // CRYPTOTRANSFER: the current no-delete retirement (sweep, account kept). CRYPTODELETE: the old method.
+        (row.name !== "CRYPTOTRANSFER" && row.name !== "CRYPTODELETE") || row.result !== "SUCCESS" || row.nonce !== 0 || row.scheduled !== false ||
         row.memo_base64 !== Buffer.from(retired.memo).toString("base64") ||
         typeof row.consensus_timestamp !== "string" || !/^\d{1,12}\.\d{9}$/.test(row.consensus_timestamp) ||
         !Number.isSafeInteger(row.charged_tx_fee) || row.charged_tx_fee < 0 || !Array.isArray(row.transfers)) continue;

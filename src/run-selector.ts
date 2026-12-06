@@ -1,8 +1,9 @@
+import { openPredictions, predictionScores } from "./predictions.ts";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { readFile } from "node:fs/promises";
 import { openLedger, parseAccountList } from "./ledger.ts";
-import { selectEpoch, epochSeconds, inferencePriceFloor, type AgentEconomics } from "./selector.ts";
+import { birthGatesFromEnv, selectEpoch, epochSeconds, inferencePriceFloor, type AgentEconomics } from "./selector.ts";
 import { gradeForecast, hbarCloses, skillFromBrier, type GradedForecast } from "./forecast.ts";
 import { closedEpochBalance } from "./epoch-balances.ts";
 import { mirrorReachedWatermark } from "./hedera-mirror.ts";
@@ -82,9 +83,17 @@ async function run() {
             if (observed !== undefined) agentLedger.gradeForecast(account, forecast.targetAt, observed, gradeForecast(forecast, observed));
           }
         }
+        // Sold predictions graded by close count first: their Brier skill counts only after the minimum sample.
+        const predictionPath = path.replace(/.sqlite$/, "") + "-predictions.sqlite";
+        const sold = existsSync(predictionPath) ? (() => {
+          const store = openPredictions(predictionPath);
+          try { return store.all(); } finally { store.close(); }
+        })() : [];
+        const scored = predictionScores(sold.filter((item) => item.targetAt <= close), Number(process.env.CLADE_BIRTH_MIN_GRADED_PREDICTIONS ?? "3"));
         for (const account of accounts) {
           const track = agentLedger.forecastRecord(account, close);
-          skill.set(account, {
+          const sales = [...scored.values()][0];
+          skill.set(account, sales ? { skill: sales.skill, gradedForecasts: sales.graded } : {
             skill: skillFromBrier(track.brier), gradedForecasts: track.count, forecastEvidence: agentLedger.forecastEvidence(account, close),
           });
         }
@@ -112,13 +121,13 @@ async function run() {
         ...skill.get(member.account), label: member.label, role: member.role, account: member.account, status: prior?.action === "pause" ? "paused" : "active",
         price: BigInt(prior?.nextPriceTinybar ?? member.price),
         minimumPrice: minimum > floor ? minimum : floor, maximumPrice: maximum,
-        revenue: sum(sales), costs: sum(costs), externalOrders: sales.length, ...snapshot,
+        revenue: sum(sales), costs: sum(costs), externalOrders: sales.length, externalPayers: new Set(sales.map((row) => row.from)).size, ...snapshot,
       };
     }))).filter((agent) => agent !== undefined);
     if (fleet.length < 2) {
       throw new Error(`Epoch ${epoch} closed before at least two configured agents were eligible. Next epoch closes at ${new Date((close + epochSeconds) * 1000).toISOString()}`);
     }
-    const decision = selectEpoch(epoch, fleet, previous);
+    const decision = selectEpoch(epoch, fleet, previous, BigInt(process.env.CLADE_BIRTH_SEED_TINYBAR ?? "400000000"), birthGatesFromEnv());
     selector.recordEpoch(decision);
     console.log(JSON.stringify(selector.latestEpoch(), null, 2));
   } finally {

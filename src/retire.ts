@@ -1,4 +1,4 @@
-import { AccountDeleteTransaction, AccountId, Client, Hbar, PrivateKey, TransactionId } from "@hiero-ledger/sdk";
+import { AccountId, Client, Hbar, PrivateKey, TransactionId, TransferTransaction } from "@hiero-ledger/sdk";
 import { normalizeTransactionId, openLedger } from "./ledger.ts";
 import { confirmedRetirement, retirementTarget } from "./retirement-policy.ts";
 
@@ -23,8 +23,8 @@ async function verifyAndRecord(ledger: ReturnType<typeof openLedger>, input: { e
   const transaction = normalizeTransactionId(txInput);
   const [record, retired] = await Promise.all([read(`transactions/${transaction}`), read(`accounts/${account}`)]);
   const proof = confirmedRetirement(record, { account, treasury, transaction, memo });
-  if (!proof || retired.account !== account || retired.deleted !== true) {
-    throw new Error("Mirror Node did not establish the account deletion and exact HBAR sweep");
+  if (!proof || retired.account !== account) {
+    throw new Error("Mirror Node did not establish the exact HBAR sweep to the treasury");
   }
   ledger.recordRetirement({ epoch, label, account, treasury, transaction, ...proof });
   const saved = ledger.retirement(account);
@@ -78,7 +78,12 @@ async function run() {
 
     const client = Client.forTestnet();
     try {
-      const tx = new AccountDeleteTransaction().setAccountId(account).setTransferAccountId(treasury)
+      // No-delete retirement: sweep the balance (minus a small fee reserve) to the treasury and keep the account.
+      // The selector record makes the paid endpoint answer 410, and pnpm ens:retire marks the ENS record retired.
+      const sweep = BigInt(agent.balance.balance) - 2n * BigInt(fee);
+      if (sweep <= 0n) throw new Error("Nothing to sweep after the fee reserve");
+      const tx = new TransferTransaction().addHbarTransfer(account, Hbar.fromTinybars((-sweep).toString()))
+        .addHbarTransfer(treasury, Hbar.fromTinybars(sweep.toString()))
         .setTransactionId(TransactionId.generate(AccountId.fromString(account)))
         .setTransactionMemo(memo).setMaxTransactionFee(Hbar.fromTinybars(fee))
         .freezeWith(client);
@@ -86,7 +91,7 @@ async function run() {
         const signed = await tx.sign(retiringKey(account));
         const response = await signed.execute(client);
         const receipt = await response.getReceipt(client);
-        if (receipt.status.toString() !== "SUCCESS") throw new Error(`AccountDelete failed: ${receipt.status.toString()}`);
+        if (receipt.status.toString() !== "SUCCESS") throw new Error(`Retirement sweep failed: ${receipt.status.toString()}`);
         const txId = response.transactionId.toString();
         // Mirror Node needs a few seconds to index the record before the sweep can be verified.
         for (let attempt = 0; ; attempt++) {
