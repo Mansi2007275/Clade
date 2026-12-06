@@ -49,8 +49,10 @@ test("the treasurer selects the best two graded active quants and abstains on ri
     { ...window, account: "0.0.12", skill: 0.7, probabilityUp: 0.6, signal: "REVIEW", transaction: "first" },
     { ...window, account: "0.0.11", skill: 0.5, probabilityUp: 0.4, signal: "REVIEW", transaction: "second" },
   ] as const;
-  assert.equal(adviceVote([...opinions], 3700)?.buy, true);
-  assert.equal(adviceVote([opinions[0], { ...opinions[1], signal: "WAIT" }], 3700)?.buy, false);
+  // One UP and one DOWN: HOLD. Both UP: BUY. Both DOWN: SELL.
+  assert.equal(adviceVote([...opinions], 3700)?.action, "HOLD");
+  assert.equal(adviceVote([opinions[0], { ...opinions[1], probabilityUp: 0.55 }], 3700)?.action, "BUY");
+  assert.equal(adviceVote([{ ...opinions[0], probabilityUp: 0.3 }, opinions[1]], 3700)?.action, "SELL");
   assert.equal(adviceVote([opinions[0], opinions[0]], 3700), null);
   assert.equal(adviceVote([opinions[0], { ...opinions[1], baselineUsd: 0.045 }], 3700), null);
   assert.equal(adviceVote([...opinions], 7200), null);

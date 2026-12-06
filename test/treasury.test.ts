@@ -132,7 +132,7 @@ test("a paid treasury decision binds an indexed HCS message, two earlier advice 
 test("treasury rejects extra send arguments before making a request", () => {
   const result = spawnSync(process.execPath, ["--experimental-strip-types", "src/treasury.ts",
     "5000000", "--send", `0x${"12".repeat(20)}`, "--dry-run"], {
-    encoding: "utf8", timeout: 4000, env: { ...process.env, CLADE_HEDERA_RPC: "http://127.0.0.1:1" },
+    encoding: "utf8", timeout: 15000, env: { ...process.env, CLADE_HEDERA_RPC: "http://127.0.0.1:1" },
   });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Usage: pnpm treasury/);

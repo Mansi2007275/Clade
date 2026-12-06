@@ -8,6 +8,7 @@ import { adviceVote, chooseAdvisers, collectVerifiedAdvice, TreasuryAdviceError 
 import { treasurySenderMatches, treasuryTransferEvidence, verifyTreasuryDecision, verifyTreasuryPublication } from "./treasury-evidence.ts";
 import { createControlTopic } from "./control-topic.ts";
 import { isEntityId } from "./token-report.ts";
+import { markTrades, tradeScores } from "./trade-pnl.ts";
 import { saucerswapFactory, saucerswapPath, saucerswapPool, saucerswapRouter } from "./saucerswap.ts";
 
 const router = saucerswapRouter;
@@ -215,7 +216,11 @@ async function run() {
       const endpoints = JSON.parse(advisersConfig);
       if (!endpoints || typeof endpoints !== "object" || Array.isArray(endpoints) ||
           Object.values(endpoints).some((value) => typeof value !== "string")) throw new Error("Map Quant account IDs to paid decision URLs");
-      const advisers = chooseAdvisers(decision, endpoints, treasury);
+      // Feedback: mark earlier swaps to market and let their P&L adjust which advisers are picked.
+      const trades = await markTrades(client, ledger.publishedTreasuryDecisions(auditTopic)).catch(() => []);
+      const scores = tradeScores(trades);
+      console.log(JSON.stringify({ tradeFeedback: trades, adviserTradeScores: Object.fromEntries(scores) }));
+      const advisers = chooseAdvisers(decision, endpoints, treasury, scores);
       if (advisers.length < 2) throw new Error("Two active quants with graded skill are required");
       const cap = tinybars(process.env.CLADE_TREASURY_ADVICE_MAX_TINYBAR, "per-adviser tinybar cap");
       guardAdviceBudget(balance, reserve, amount, budget.estimatedFee, cap);

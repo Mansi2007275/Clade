@@ -107,7 +107,18 @@ async function publish() {
         Date.now() >= (validStart + queued.transactionValidDuration + 1) * 1000) {
       throw new Error("Waiting for the expired HCS transaction to clear the indexing grace period");
     }
-    if (observation.state === "failed") throw new Error(`Queued HCS transaction failed: ${observation.result}`);
+    if (observation.state === "failed") {
+      // A failed submission (for example INSUFFICIENT_TX_FEE) published nothing, so a freshly signed replacement is
+      // safe; it uses the current fee cap. The failed ID is kept out of the queue by the replacement.
+      console.error(`Queued HCS transaction ${id} failed (${observation.result}); signing a replacement`);
+      const replacement = await sign(payload);
+      if (!queue.replace(topic, prepared.source, id, replacement.id, replacement.candidate.toBytes())) {
+        throw new Error("HCS queue changed during replacement; rerun the command");
+      }
+      current = replacement.candidate;
+      id = replacement.id;
+      observation = { state: "missing" };
+    }
 
     let sequence = observation.state === "published" ? observation.sequence : undefined;
     if (!sequence) {

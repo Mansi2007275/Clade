@@ -23,14 +23,21 @@ export function adviceVote(opinions: Opinion[], now = Date.now() / 1000) {
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   if (!total) return null;
   const probabilityUp = opinions.reduce((sum, opinion) => sum + opinion.probabilityUp * opinion.skill, 0) / total;
-  return { probabilityUp, buy: probabilityUp > 0.5 && opinions.every(({ signal }) => signal === "REVIEW") };
+  // Deterministic rule: both advisers UP above the threshold -> BUY, both DOWN beyond it -> SELL, otherwise HOLD.
+  const threshold = Number(process.env.CLADE_TREASURY_SIGNAL_THRESHOLD ?? "0.5");
+  const action: "BUY" | "SELL" | "HOLD" = opinions.every((opinion) => opinion.probabilityUp > threshold) ? "BUY"
+    : opinions.every((opinion) => opinion.probabilityUp < 1 - threshold) ? "SELL" : "HOLD";
+  return { probabilityUp, action, buy: action === "BUY" };
 }
 
-export function chooseAdvisers(decision: EpochDecision, endpoints: Record<string, string>, treasury: string): Adviser[] {
+export function chooseAdvisers(decision: EpochDecision, endpoints: Record<string, string>, treasury: string,
+  tradeScores: ReadonlyMap<string, number> = new Map()): Adviser[] {
+  // Past trade results adjust the ranking: skill x (1 + 0.25 x trade score), trade score in -1..1.
+  const ranked = (agent: { account: string; skill?: number | null }) => (agent.skill ?? 0) * (1 + 0.25 * (tradeScores.get(agent.account) ?? 0));
   return decision.accounts
     .filter((agent) => fleetRole(agent) === "quant" && agent.account !== treasury && agent.action === "keep" && agent.census === "active" &&
       (agent.gradedForecasts ?? 0) > 0 && (agent.skill ?? 0) > 0 && Object.hasOwn(endpoints, agent.account))
-    .sort((a, b) => b.skill! - a.skill! || a.account.localeCompare(b.account)).slice(0, 2)
+    .sort((a, b) => ranked(b) - ranked(a) || a.account.localeCompare(b.account)).slice(0, 2)
     .map((agent) => {
       const endpoint = new URL(endpoints[agent.account]!);
       if ((endpoint.pathname !== `/a/${agent.label}/decide` && endpoint.pathname !== "/a/quant/decide") || endpoint.search) throw new Error("Advisers must use the Quant decision route");
@@ -103,7 +110,10 @@ export async function collectVerifiedAdvice(
     await ledger.reconcileTransactions(payments, get);
     if (payments.every((tx) => ledger.verifiedSettlement(tx))) {
       const vote = adviceVote(opinions);
-      if (!vote?.buy) throw new TreasuryAdviceError("Advisers did not approve the same current HBAR forecast window");
+      if (!vote) throw new TreasuryAdviceError("Advisers did not approve the same current HBAR forecast window");
+      // HOLD trades nothing. SELL is recorded but not traded: this treasury only has the HBAR -> SAUCE swap path.
+      if (vote.action === "HOLD") throw new TreasuryAdviceError("Decision HOLD: advisers did not agree on a direction; no swap");
+      if (vote.action === "SELL") throw new TreasuryAdviceError("Decision SELL: both advisers DOWN; no SAUCE -> HBAR path, so no swap");
       const candles = await hbarCloses(Date.now() / 1000, get);
       if (candles.get(opinions[0]!.baselineAt) !== opinions[0]!.baselineUsd) {
         throw new TreasuryAdviceError("The advisers' baseline did not match the public HBAR reference candle");

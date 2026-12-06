@@ -154,6 +154,16 @@ async function governanceContext() {
   return { account, requester, registry, operationType, url, client, controller };
 }
 
+/** Live state of one governed request, read from Sepolia (for the dashboard). */
+export async function governedRequestStatus(requestId: bigint) {
+  const { account, client, controller } = await governanceContext();
+  const [record, block] = await Promise.all([controller.getTransaction(requestId), client.getBlock()]);
+  const status = Number(record.status);
+  const state = status === TxStatus.COMPLETED ? "completed" : status === TxStatus.PENDING
+    ? block.timestamp < record.releaseTime ? "pending_timelock" : "approvable" : "closed";
+  return { account, requestId: String(requestId), state, releaseTime: Number(record.releaseTime), chainTime: Number(block.timestamp) };
+}
+
 async function register(args: string[]) {
   const [label, owner, resolver, option, extra] = args;
   if (!label || !owner || !resolver || (option && option !== "--send") || extra) {
