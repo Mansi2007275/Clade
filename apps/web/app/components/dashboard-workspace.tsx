@@ -5,6 +5,7 @@ import { AgentBooks } from "./agent-books";
 import { LineageStatus } from "./lineage-status";
 import { PredictionBuy } from "./prediction-buy";
 import { TokenReport } from "./token-report";
+import { TradingDesk } from "./trading-desk";
 
 const transactionKey = "clade.lastPayment";
 const transactionPattern = /^\d+\.\d+\.\d+-\d{1,12}-\d{9}$/;
@@ -29,6 +30,7 @@ export function DashboardWorkspace() {
     <>
       <PredictionBuy onPaymentAttempt={trackPayment} />
       <AgentBooks transaction={transaction} />
+      <TradingDesk />
       <LineageStatus />
       <TokenReport onPaymentAttempt={trackPayment} trackedTransaction={transaction} />
     </>

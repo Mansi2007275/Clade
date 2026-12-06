@@ -5,6 +5,7 @@ import type { ControlStatus } from "../../../../src/control-topic";
 import type { FleetPublication, FleetSnapshot, LedgerSnapshot, TreasuryAuditDecision } from "../../../../src/contracts";
 import type { GradedForecast } from "../../../../src/forecast";
 import { apiUrl, hbar, request } from "./api";
+import { agentStatus } from "./fleet-model";
 
 type ServiceHealth = { payments: "x402" | "disabled" };
 
@@ -245,7 +246,7 @@ export function AgentBooks({ transaction }: { transaction?: string }) {
                 <tbody>{decision.accounts.map((agent) => (
                   <tr key={agent.account}>
                     <td>{agent.label}</td>
-                    <td>{agent.action === "pause" ? "Pause" : "Continue"}</td>
+                    <td>{agentStatus(fleet ?? undefined, agent.account).state === "retired" ? agentStatus(fleet ?? undefined, agent.account).text : agent.action === "pause" ? "Pause" : "Continue"}</td>
                     <td>{hbar(agent.nextPriceTinybar)}</td>
                     <td>{hbar(agent.revenueTinybar)}</td>
                     <td>{hbar(agent.costTinybar)}</td>

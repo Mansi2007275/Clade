@@ -1,7 +1,5 @@
 node_modules/
 dist/
-.env
-.env.*
 !.env.example
 
 data/
@@ -12,3 +10,4 @@ apps/web/next-env.d.ts
 vercel-api/
 *.tsbuildinfo
 apps/web/preview-out/
+config.bat
