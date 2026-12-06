@@ -125,6 +125,9 @@ async function run() {
     CLADE_CONTROL_TOPIC: process.env.CLADE_CONTROL_TOPIC,
     CLADE_CONTROL_OPERATOR: process.env.CLADE_CONTROL_OPERATOR,
     CLADE_WEB_ORIGIN: process.env.CLADE_WEB_ORIGIN,
+    // Fleet agents (P0-3): payments between these are internal; other team accounts are the builder.
+    CLADE_AGENT_ACCOUNTS: [quant.id, forge.id, ...additions.map(({ account }) => account), process.env.CLADE_TREASURY_ACCOUNT, process.env.CLADE_TREASURY_HEDERA_ACCOUNT]
+      .filter(Boolean).join(","),
   };
 
   const close: Array<() => Promise<void>> = [];
@@ -183,6 +186,8 @@ async function run() {
       CLADE_PAY_TO: forge.id, CLADE_PRICE_TINYBAR: String(cap), CLADE_LEDGER_PATH: join(directory, "forge.sqlite"),
       CLADE_LLM_ENDPOINT: endpoint, CLADE_LLM_MODEL: model, CLADE_LLM_API_KEY: process.env.CLADE_LLM_API_KEY,
       CLADE_LLM_DAILY_CALL_LIMIT: calls,
+      CLADE_LLM_USD_PER_MILLION_INPUT: process.env.CLADE_LLM_USD_PER_MILLION_INPUT,
+      CLADE_LLM_USD_PER_MILLION_OUTPUT: process.env.CLADE_LLM_USD_PER_MILLION_OUTPUT,
       CLADE_LLM_FALLBACK_ENDPOINT: process.env.CLADE_LLM_FALLBACK_ENDPOINT,
       CLADE_LLM_FALLBACK_MODEL: process.env.CLADE_LLM_FALLBACK_MODEL,
       CLADE_LLM_FALLBACK_API_KEY: process.env.CLADE_LLM_FALLBACK_API_KEY,
@@ -209,6 +214,14 @@ async function run() {
       ...quantOptions,
       CLADE_QUANT_PRIVATE_KEY: key.toStringDer(), CLADE_FORGE_PUBLIC: "1",
       CLADE_WALLETCONNECT_PROJECT_ID: process.env.CLADE_WALLETCONNECT_PROJECT_ID,
+      CLADE_BLOX_PENDING_REQUEST: process.env.CLADE_BLOX_PENDING_REQUEST, CLADE_BLOX_PENDING_LABEL: process.env.CLADE_BLOX_PENDING_LABEL,
+      CLADE_BLOX_PENDING_TX: process.env.CLADE_BLOX_PENDING_TX,
+      // Paid HBAR/USD predictions (priced from ENS, committed to HCS before delivery). Off unless the topic is set.
+      ...(process.env.CLADE_PREDICTION_TOPIC && process.env.CLADE_EPOCH_WORKER !== "off" ? {
+        CLADE_PREDICTION_TOPIC: process.env.CLADE_PREDICTION_TOPIC, CLADE_ENS_ROOT: process.env.CLADE_ENS_ROOT,
+        CLADE_HCS_OPERATOR: process.env.CLADE_HCS_OPERATOR, CLADE_HCS_OPERATOR_KEY: process.env.CLADE_HCS_OPERATOR_KEY,
+        CLADE_PREDICTION_HORIZON_MIN: process.env.CLADE_PREDICTION_HORIZON_MIN, CLADE_PREDICTION_LOOKBACK_MIN: process.env.CLADE_PREDICTION_LOOKBACK_MIN,
+      } : {}),
     }, hosted ? process.env.HOST ?? "0.0.0.0" : undefined, true);
     let stopWorker: (() => Promise<void>) | undefined;
     // CLADE_EPOCH_WORKER=off runs a standby copy (for example the free Render service) that serves the same agents

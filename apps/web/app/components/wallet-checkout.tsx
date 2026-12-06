@@ -12,9 +12,11 @@ const signingMethod = "hedera_signTransaction";
 type Connection = { client: InstanceType<typeof SignClient>; topic: string; address: string; account: string };
 type Config = { projectId: string; recipient: string };
 
-export function WalletCheckout({ challenge, tokenId, config, onPaid, onBusy, onAttempt }: {
+export function WalletCheckout({ challenge, tokenId, config, onPaid, onBusy, onAttempt, prediction }: {
   challenge: PaymentRequired; tokenId: string; config: Config;
   onPaid: (report: TokenReport, transaction: string) => void;
+  // Set for a paid HBAR/USD prediction instead of a token report.
+  prediction?: { resource: string; onPaid: (prediction: unknown, transaction: string) => void };
   onBusy: (busy: boolean) => void;
   onAttempt: (transaction: string) => void;
 }) {
@@ -81,7 +83,7 @@ export function WalletCheckout({ challenge, tokenId, config, onPaid, onBusy, onA
     try {
       const prepared = await fetch(apiUrl("/api/wallet/prepare"), {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(10_000),
-        body: JSON.stringify({ buyer: connection.account, tokenId, amount: offer.amount, recipient: offer.payTo, feePayer: offer.extra?.feePayer }),
+        body: JSON.stringify({ buyer: connection.account, ...(prediction ? { product: "prediction" } : { tokenId }), amount: offer.amount, recipient: offer.payTo, feePayer: offer.extra?.feePayer }),
       });
       const data = await prepared.json();
       if (!prepared.ok || typeof data.body !== "string") throw new Error(data.error ?? "Could not prepare the payment.");
@@ -95,7 +97,7 @@ export function WalletCheckout({ challenge, tokenId, config, onPaid, onBusy, onA
       setStatus("Submitting the signed payment…");
       setSubmitted(expectedTransaction);
       onAttempt(expectedTransaction);
-      const response = await fetch(apiUrl(`/a/quant/tokens/${encodeURIComponent(tokenId)}`), {
+      const response = await fetch(apiUrl(prediction?.resource ?? `/a/quant/tokens/${encodeURIComponent(tokenId)}`), {
         headers: { Accept: "application/json", "Payment-Signature": signature },
         signal: AbortSignal.timeout(45_000),
       });
@@ -106,6 +108,10 @@ export function WalletCheckout({ challenge, tokenId, config, onPaid, onBusy, onA
       if (!payment.success || payment.network !== chain || !payment.transaction) throw new Error("The facilitator returned no successful testnet receipt.");
       if (normalizeWalletTransaction(payment.transaction) !== expectedTransaction) {
         throw new Error("The payment response did not match the signed transfer. Check the settlements before trying again.");
+      }
+      if (prediction) {
+        prediction.onPaid(await response.json(), expectedTransaction);
+        return;
       }
       const report: TokenReport = await response.json();
       if (report.tokenId !== tokenId) throw new Error("The payment settled but the returned report is for a different token.");
