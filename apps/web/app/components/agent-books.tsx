@@ -153,6 +153,27 @@ export function AgentBooks({ transaction }: { transaction?: string }) {
           <article key={label}><h2>{label}</h2><strong>{value === undefined ? "—" : hbar(value)}</strong></article>
         ))}
       </section>
+      {ledger?.books && (
+        <section id="fleet-pnl" className="panel" aria-labelledby="fleet-pnl-title">
+          <h2 id="fleet-pnl-title">Fleet P&amp;L (tx_verified entries only)</h2>
+          <p>External revenue {hbar(ledger.books.fleet.externalRevenueTinybar)} − external costs {hbar(ledger.books.fleet.externalCostTinybar)} = <strong>{hbar(ledger.books.fleet.netTinybar)}</strong> net.
+            {" "}Internal agent-to-agent transfers removed: {hbar(ledger.books.fleet.internalTransfersRemovedTinybar)}.
+            {" "}Builder top-ups (not profit): {hbar(ledger.books.fleet.builderTopupTinybar)}.
+            {" "}Unique external payers: {ledger.books.fleet.uniqueExternalPayers}. Not yet verified: {ledger.books.fleet.unverifiedEntries}.</p>
+          <div className="scroll">
+            <table>
+              <thead><tr><th scope="col">Agent</th><th scope="col">Revenue</th><th scope="col">Costs</th><th scope="col">Net</th><th scope="col">Internal in / out</th><th scope="col">Builder top-ups</th></tr></thead>
+              <tbody>{ledger.books.agents.map((agent) => (
+                <tr key={agent.account}>
+                  <td>{agent.account}</td><td>{hbar(agent.revenueTinybar)}</td><td>{hbar(agent.costTinybar)}</td>
+                  <td>{agent.netTinybar.startsWith("-") ? `-${hbar(agent.netTinybar.slice(1))}` : hbar(agent.netTinybar)}</td>
+                  <td>{hbar(agent.internalInTinybar)} / {hbar(agent.internalOutTinybar)}</td><td>{hbar(agent.builderTopupTinybar)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
       <section id="settlements" className="panel" aria-labelledby="settlements-title" aria-busy={loading}>
         <div className="section-heading">
           <h2 id="settlements-title">Settlements</h2>
@@ -193,8 +214,8 @@ export function AgentBooks({ transaction }: { transaction?: string }) {
                   ) : entry.transaction}</td>
                   <td>{entry.kind === "cost" ? "Input cost" : "Revenue"}</td>
                   <td>{hbar(entry.amountTinybar)}</td>
-                  <td><div>{entry.from} → {entry.to}</div><small>{entry.classification}</small></td>
-                  <td>{entry.consensusTimestamp ? (
+                  <td><div>{entry.from} → {entry.to}</div><small>{entry.type ?? entry.classification}</small></td>
+                  <td>{entry.status && <div><code>{entry.status}</code></div>}{entry.consensusTimestamp ? (
                     <a href={`https://testnet.mirrornode.hedera.com/api/v1/transactions/${encodeURIComponent(entry.transaction)}`}
                       target="_blank" rel="noopener noreferrer" aria-label={`Verified · Mirror Node for ${entry.transaction}`}>Verified</a>
                   ) : "Pending Mirror Node"}</td>

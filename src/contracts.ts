@@ -33,7 +33,8 @@ export type LedgerSnapshot = {
   externalRevenueTinybar: string;
   externalCostTinybar: string;
   unclassifiedCostTinybar: string;
-  entries: LedgerEntry[];
+  books?: ReturnType<typeof import("./fleet-books.ts").fleetBooks>;
+  entries: (LedgerEntry & { status?: "pending" | "hcs_confirmed" | "tx_verified"; type?: string })[];
 };
 
 export type EpochDecision = {
@@ -55,6 +56,8 @@ export type EpochDecision = {
     gradedForecasts?: number;
     forecastEvidence?: GradedForecast;
     fitnessTinybar?: string;
+    fitnessScore?: number;
+    externalPayers?: number;
   }[];
   childCandidate: { parent: string; priceTinybar: string; seedTinybar: string } | null;
 };

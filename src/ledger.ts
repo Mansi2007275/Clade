@@ -1,3 +1,4 @@
+import { entryStatus, entryType, fleetBooks } from "./fleet-books.ts";
 import type { EpochDecision, FleetBirth, FleetBootstrap, FleetRetirement, LedgerEntry, LedgerSnapshot, Settlement, TokenReport, TreasuryAuditDecision, TreasurySettlement, TreasurySwapFailure, WalletRelay } from "./contracts.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -55,7 +56,7 @@ export function parseAccountList(value: string | undefined) {
 
 export type LedgerEntries = (topic?: string) => Iterable<LedgerEntry>;
 
-export function summarizeLedgers(ledgers: Iterable<Iterable<LedgerEntry>>): LedgerSnapshot {
+export function summarizeLedgers(ledgers: Iterable<Iterable<LedgerEntry>>, fleet?: { agents: ReadonlySet<string>; team: ReadonlySet<string> }): LedgerSnapshot {
   const transfers = new Map<string, LedgerEntry>();
   for (const entries of ledgers) {
     for (const row of entries) {
@@ -95,9 +96,10 @@ export function summarizeLedgers(ledgers: Iterable<Iterable<LedgerEntry>>): Ledg
   return {
     externalPayerCount: payers.size, externalRevenueTinybar: String(externalRevenue), externalCostTinybar: String(externalCost),
     unclassifiedCostTinybar: String(unclassifiedCost),
+    ...(fleet ? { books: fleetBooks(transfers.values(), fleet.agents, fleet.team) } : {}),
     entries: [...transfers.values()].sort((a, b) =>
       (b.consensusTimestamp ?? "").localeCompare(a.consensusTimestamp ?? "") || a.transaction.localeCompare(b.transaction)
-    ).slice(0, 100),
+    ).slice(0, 100).map((entry) => fleet ? { ...entry, status: entryStatus(entry), type: entryType(entry, fleet.agents, fleet.team) } : entry),
   };
 }
 
