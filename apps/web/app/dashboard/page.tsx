@@ -17,9 +17,11 @@ export default function Dashboard() {
         <span className="network">Hedera testnet</span>
       </div>
       <nav className="dashboard-nav" aria-label="Dashboard sections">
+        <a href="#prediction">Buy prediction</a>
         <a href="#settlements">Settlements</a>
         <a href="#fleet">Fleet decisions</a>
         <a href="#genealogy">Genealogy</a>
+        <a href="#lineage">Parent vs child</a>
         <a href="#treasury">Treasury audit</a>
         <a href="#token-report">Token report</a>
       </nav>

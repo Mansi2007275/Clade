@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AgentBooks } from "./agent-books";
+import { LineageStatus } from "./lineage-status";
+import { PredictionBuy } from "./prediction-buy";
 import { TokenReport } from "./token-report";
 
 const transactionKey = "clade.lastPayment";
@@ -25,7 +27,9 @@ export function DashboardWorkspace() {
 
   return (
     <>
+      <PredictionBuy onPaymentAttempt={trackPayment} />
       <AgentBooks transaction={transaction} />
+      <LineageStatus />
       <TokenReport onPaymentAttempt={trackPayment} trackedTransaction={transaction} />
     </>
   );

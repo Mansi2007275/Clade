@@ -136,3 +136,17 @@ caption { text-align: left; font-weight: 650; }
 
 .wallet-checkout { display: grid; justify-items: start; gap: .8rem; margin-top: 1rem; border: 1px solid var(--line); border-radius: .75rem; padding: 1rem; background: var(--tint); }
 .wallet-pairing img { display: block; max-width: 100%; height: auto; border-radius: .4rem; }
+
+/* Animated market-data footer (components/clade-footer.tsx). No inline styles: the agents' CSP is default-src 'self'. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.clade-footer { position: relative; margin-top: clamp(3rem, 8vw, 6rem); background: #0e1a12; color: #9fb8a6; font: .8rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.clade-footer-dots { display: block; width: 100%; height: 28px; fill: #2b5c3e; opacity: .6; }
+.clade-footer-trace { display: block; width: 100%; height: 12px; margin-top: -6px; fill: none; stroke: #3f7a55; stroke-width: 1; }
+.clade-footer-word { position: relative; height: 260px; width: min(calc(100% - 2 * var(--gutters)), var(--width)); margin: 1.25rem auto 0; }
+.clade-footer-word canvas { display: block; width: 100%; height: 100%; }
+.clade-footer-bar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; width: min(calc(100% - 2 * var(--gutters)), var(--width)); margin-inline: auto; margin-top: 1.25rem; padding-block: 1rem 1.6rem; border-top: 1px solid #22402d; }
+.clade-footer-brand { display: inline-flex; align-items: center; gap: .55rem; }
+.clade-footer-mark { display: grid; place-items: center; width: 1.4rem; aspect-ratio: 1; border-radius: .4rem; background: #2b5c3e; color: #fafbf7; font: italic .95rem/1 Georgia, serif; }
+.clade-footer a { color: #9fb8a6; }
+.clade-footer a:hover { color: #9be3b0; }
+@media (max-width: 44rem) { .clade-footer-word { height: 160px; } }

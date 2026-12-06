@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { CladeFooter } from "./components/clade-footer";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -23,10 +24,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </div>
         </header>
         {children}
-        <footer className="site-footer">
-          <span>Clade · Built on Hedera testnet</span>
-          <a href="https://github.com/Mansi2007275/Clade" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
-        </footer>
+        <CladeFooter />
       </body>
     </html>
   );

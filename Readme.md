@@ -48,6 +48,47 @@ Everything below runs against Hedera testnet (payments, accounts, HCS, SaucerSwa
 
 The dashboard's token report also takes HashPack payments from any visitor.
 
+## Buy a prediction and run the demo
+
+- `pnpm prediction:setup --send` creates the HCS prediction topic (`CLADE_PREDICTION_TOPIC`) and writes the price to the ENS text record `eth.clade.prediction-price` on `quant.<root>`. The Quant reads its x402 price from that record (cached 60 s).
+- Buyers open `<public origin>/dashboard/#prediction` and press **Buy prediction**. `GET /a/quant/predict` returns `{ asset, direction, probability, horizonMin, createdAt, referencePriceAtCreate, agent, paymentTxId }`. The prediction and its SHA-256 hash are written to HCS **before** the response is sent. If that write fails, the request fails and the x402 payment is not settled. One payment buys one prediction; a reused payment gets 409.
+- `pnpm buy:prediction` is a **team test purchase** from the operator account. It is internal and never counts as external revenue.
+- `pnpm demo` walks the full flow and prints every link. It never pays with its own key: at the purchase step it prints the pay link and waits until Mirror Node shows a prediction paid by an account outside `CLADE_TEAM_ACCOUNTS`. Its kill-switch step is admin-triggered (`pnpm control pause`, then `resume`).
+
+### Grading source
+
+One fixed source: Kraken public HBAR/USD 1-minute OHLC, `https://api.kraken.com/0/public/OHLC?pair=HBARUSD&interval=1`.
+- The reference price is the close of the last closed minute at purchase. The outcome is the close of the minute `horizonMin` later: UP only if it is strictly higher.
+- The Brier score of P(UP) is written to the same topic as a `GRADE` message.
+- Every prediction is graded, oldest first. None are skipped.
+- A Quant's prediction accuracy counts only after `CLADE_BIRTH_MIN_GRADED_PREDICTIONS` graded predictions.
+
+### Testnet parameters
+
+| Variable | Testnet value | Meaning |
+|---|---|---|
+| ENS `eth.clade.prediction-price` | 50,000,000 tinybar (0.5 HBAR) | Prediction price |
+| `CLADE_PREDICTION_HORIZON_MIN` | 10 | Minutes until grading |
+| `CLADE_PREDICTION_LOOKBACK_MIN` | 5 | Momentum window |
+| `CLADE_BIRTH_SEED_TINYBAR` | 100,000,000 (1 HBAR) | Child seed paid by the parent |
+| `CLADE_BIRTH_FEE_CAP_TINYBAR` | 110,000,000 (1.1 HBAR) | Max AccountCreate fee (observed: 100,282,796 tinybar) |
+| `CLADE_BIRTH_MIN_EXTERNAL_PAYERS` | 2 | Unique external customers before birth |
+| `CLADE_BIRTH_MIN_GRADED_PREDICTIONS` | 3 | Graded predictions before accuracy and birth count |
+| `CLADE_TREASURY_SIGNAL_THRESHOLD` | 0.5 (default) | Both advisers above it: BUY. Both below 1 − it: SELL. Otherwise HOLD |
+
+Birth also needs real external net profit ≥ seed + fee cap, which is 2.1 HBAR. At 0.5 HBAR per prediction, that means at least 5 external sales.
+
+Fitness is deterministic, and no LLM decides it: 40% external net profit + 35% prediction score + 15% demand (unique external payers) + 10% efficiency (1 − cost/revenue). Profit and demand are min-max normalised across the quants.
+
+Retirement keeps the account. `pnpm retire send <epoch> <account>` sweeps the balance (minus a fee reserve) to the treasury with a transfer, and the selector record makes the paid endpoint return 410. `pnpm ens:retire` marks the ENS record retired. Quants retired before this change were deleted with AccountDelete, and `VERIFICATION.md` records that.
+
+Governed child ENS name: request #8 (`quant-child-1`) is held by the Bloxchain time lock until 1796624976 (December 7, 2026, about 12:39 IST). After that, the approver runs:
+
+```
+pnpm governance:approve 8 quant-child-1 <owner-address> <resolver-address>
+pnpm governance:verify <request-hash> quant-child-1 <owner-address> <resolver-address> <approval-hash>
+```
+
 ## Local build
 
 Clade uses Next.js App Router, React and TypeScript for the dashboard, and Express for x402, Hedera queries and the SQLite ledger. The production build serves both from the same origin. Token-control reports use live Hedera testnet Mirror Node data. Reports identify token controls such as pause, freeze, and supply keys and include the source URL. The architecture below describes the broader Clade proposal. The team has verified x402 settlement, paid Forge inference, HCS receipt publication, ERC-8004 identity, an ENS-routed purchase, and an operator-initiated SaucerSwap trade on testnet. The Sepolia Bloxchain account has a time-locked registration request and a reverted disallowed operation. See [VERIFICATION.md](VERIFICATION.md) for receipts. Independent revenue, a paid-advice treasury execution, and completion of the governed registration remain open.

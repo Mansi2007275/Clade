@@ -44,7 +44,11 @@
     "treasury:setup": "node --env-file=.env --experimental-strip-types --no-warnings src/treasury-setup.ts",
     "ens:delegate": "node --env-file=.env --experimental-strip-types --no-warnings src/ens-delegate.ts",
     "governance:setup": "node --env-file=.env --experimental-strip-types --no-warnings src/governance-setup.ts",
-    "governance:reject": "node --env-file=.env --experimental-strip-types --no-warnings src/governance-reject.ts"
+    "governance:reject": "node --env-file=.env --experimental-strip-types --no-warnings src/governance-reject.ts",
+    "prediction:setup": "node --env-file=.env --experimental-strip-types --no-warnings src/prediction-setup.ts",
+    "buy:prediction": "node --env-file=.env --experimental-strip-types --no-warnings src/buy-prediction.ts",
+    "demo": "node --env-file=.env --experimental-strip-types --no-warnings src/demo.ts",
+    "treasury:pnl": "node --env-file=.env --experimental-strip-types --no-warnings src/treasury-pnl.ts"
   },
   "dependencies": {
     "@bloxchain/contracts": "2.0.0",

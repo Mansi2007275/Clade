@@ -251,3 +251,132 @@ After all attempts, `findOwner("attacker")` = `0x0000…0000`.
 **Two notes, also in FEEDBACK.md:**
 - The early batch attempts (inner FAILED) came from gas. The account catches a failed inner batch, so the client gas estimate passes even when the batch itself runs out of gas. Fix: a fixed outer gas limit, one role per batch, and `waitForTransactionAndAssertInner`.
 - `TransactionEvent.functionHash` is the governed execution selector, not the handler. `src/governance.ts` and its test now match the chain.
+
+## Render standby and browser QA (December 6, 2026, about 13:00 IST)
+
+**Render (free plan):** https://clade-a7r0.onrender.com, branch `live-testnet`, commit 3b756cd. The log shows `{"epochWorker":"off (standby host)"}`, so it serves the agents but never closes epochs, publishes, retires or swaps.
+
+**Render checks:**
+- `/health` 200; `/` and `/dashboard/` 200.
+- `/a/quant/tokens/0.0.1183558`, `/a/quant-alder/...` and `POST /a/quant/decide` return 402 with an x402 v2 quote.
+- `/api/control` reads the same kill-switch topic (sequence 2, not paused).
+- **End-to-end paid purchase against Render** (team operator as buyer): tx `0.0.7162784-1796541719-484480917`, 0.05 HBAR, Mirror Node `SUCCESS` at 1796541729.394912104. The SAUCE token report was delivered, and Render's ledger and dashboard show it as Verified (team).
+
+**Browser checks (Chrome):**
+
+| Flow | Result |
+|---|---|
+| Landing page (Vercel) | Loads, no console errors, proof links open Mirror Node |
+| Dashboard (Vercel → ngrok API) | `/api/ledger` and `/api/fleet` 200. Settlements show Verified with HashScan and Mirror Node links. Fleet decisions show epoch 166345 with HCS #12. Genealogy lists team-funded additions (HCS #4, #5). No console errors |
+| Download CSV (#15) | Downloads directly. 6 CSV rows = 6 JSON entries, none missing |
+| Token report on Vercel | Empty field is blocked by validation. With a token it points to the agents' dashboard for wallet payment (by design) |
+| Token report on the agents' dashboard (#4) | Shows the live quote "0.045 HBAR to 0.0.11755877" and Connect wallet. **The HashPack signature is the operator's step** |
+| Render dashboard | Loads, shows the test purchase Verified, no console errors |
+| Treasury audit panel | Lists AI-advised decisions only. The operator-triggered #9 swap is published on audit topic 0.0.11757519 but is not an advised decision, so the panel fills after the first automatic epoch swap |
+
+## #4 Browser wallet checkout (December 6, 2026, 14:30 IST)
+
+The operator's own testnet wallet paid in the browser through the dashboard's WalletConnect checkout. The payment went through the agents' public dashboard (the ngrok origin), and the SAUCE token report was delivered on the page.
+
+| Field | Value |
+|---|---|
+| Transaction | [0.0.7162784-1796547595-378454583](https://hashscan.io/testnet/transaction/1796547610.483761071) · [Mirror Node](https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.7162784-1796547595-378454583) |
+| Result | `SUCCESS`, consensus 1796547610.483761071 |
+| Transfer | 0.0.11759719 → Quant 0.0.11755877, 4,500,000 tinybar (0.045 HBAR, the epoch-adjusted price). The facilitator paid the network fee |
+| Dashboard | "Your payment is verified on Mirror Node"; settlement row Verified |
+
+The payer is the builder's own wallet, so it is **not** an outside buyer. It showed as `unclassified` (not counted as external revenue). It was then added to `CLADE_TEAM_ACCOUNTS` so it is labeled `team`. External buyers stay at 0.
+
+Note: HashPack refused to connect to the free hosting domains (`ngrok-free.dev`, `onrender.com`) and showed "Malicious dApp". Adding them to the Reown project's domain allowlist did not change that. The successful payment came from a different testnet wallet. A custom domain would avoid the HashPack block.
+
+## quant-birch retirement: old method (AccountDelete) (December 6, 2026, epoch 166346)
+
+quant-birch (0.0.11757416) was paused by the selector in epoch 166346, because it had no outside orders for two epochs. It was then retired with the **old method**, which deleted the account with AccountDelete and swept the HBAR to the treasury. The new rule keeps the account (see below). This retirement happened before that change.
+
+| Field | Value |
+|---|---|
+| AccountDelete + sweep | [0.0.11757416-1796547743-568992747](https://hashscan.io/testnet/transaction/1796547748.307045104) |
+| Swept to treasury 0.0.11757517 | 496,680,227 tinybar |
+| DEATH on HCS | [topic 0.0.11755879 #21](https://hashscan.io/testnet/topic/0.0.11755879/message/21) |
+
+## P0-1 Paid HBAR/USD prediction, committed to HCS before delivery (December 6, 2026, about 14:50 IST)
+
+| Step | Proof |
+|---|---|
+| Prediction topic created (submit key = operator) | [0.0.11759950](https://hashscan.io/testnet/topic/0.0.11759950), [create tx](https://hashscan.io/testnet/transaction/0.0.11729829@1796548570.658813618) |
+| Price in ENS: `eth.clade.prediction-price` = 50,000,000 tinybar on `quant.clade.eth` | [Sepolia tx 0xa5985771…](https://sepolia.etherscan.io/tx/0xa59857719b0d42f6281ec47584b0efe95ef2f7ba24250d592ce9d37c47277016) |
+| `GET /a/quant/predict` without payment | HTTP 402, payTo 0.0.11755877, amount 50000000 (read from ENS) |
+| **TEAM TEST PURCHASE** (operator 0.0.11729829, internal, not external revenue) | [payment 0.0.7162784-1796548890-220797104](https://hashscan.io/testnet/transaction/0.0.7162784@1796548890.220797104) |
+| PREDICTION commit (HBAR/USD UP, p=0.5492, ref $0.04898, horizon 10 min), sent before the response | [topic 0.0.11759950 #1](https://hashscan.io/testnet/topic/0.0.11759950/message/1) |
+
+## P0-4 Grade on HCS (Kraken HBAR/USD 1-minute)
+
+| Prediction | Observed at horizon | Outcome | Brier | GRADE message |
+|---|---|---|---|---|
+| #1 (UP 0.5492, ref $0.04898) | $0.04928 | UP | 0.203221 | [topic 0.0.11759950 #2](https://hashscan.io/testnet/topic/0.0.11759950/message/2) |
+
+Source: `https://api.kraken.com/0/public/OHLC?pair=HBARUSD&interval=1` (also documented in the README under "Grading source"). Accuracy counts only after 3 graded predictions (`CLADE_BIRTH_MIN_GRADED_PREDICTIONS`).
+
+## P0-5 Code changes (no on-chain proof yet)
+
+- Fitness is 40/35/15/10 and deterministic (`fitnessScores` in `src/selector.ts`, tested).
+- Birth gates are 2 external payers, 3 graded predictions, real external net profit ≥ 1 HBAR seed + 1.1 HBAR fee cap, and two epochs of solvency.
+- Retirement no longer deletes the account. It sweeps by transfer, the endpoint returns 410, and `ens:retire` marks the ENS record.
+- **Not yet proven on chain:** no birth (0 external payers so far), and no no-delete retirement (no Quant is paused right now).
+
+## P1-6 Treasurer epoch 166346: paid advice, guarded swap, audit on HCS
+
+This decision used the **old** vote rule (skill-weighted P(UP) > 0.5) because it ran at 14:30 IST, before the BUY/SELL/HOLD rule went in. From the next epoch on, the rule is: both advisers UP above `CLADE_TREASURY_SIGNAL_THRESHOLD` → BUY; both DOWN → SELL (recorded, no trade, because the treasury only has the HBAR→SAUCE path); otherwise HOLD.
+
+| Step | Proof |
+|---|---|
+| Advice payment to quant 0.0.11755877 (4,500,000 tinybar) | [0.0.7162784-1796547704-044383005](https://hashscan.io/testnet/transaction/0.0.7162784-1796547704-044383005) |
+| Advice payment to quant-alder 0.0.11757415 (4,500,000 tinybar) | [0.0.7162784-1796547713-713752760](https://hashscan.io/testnet/transaction/0.0.7162784-1796547713-713752760) |
+| Guard `passed`. SaucerSwap swap: 1 HBAR → 55.016009 SAUCE, fee 25,178,825 tinybar | [0.0.7314364-1796547723-815444883](https://hashscan.io/testnet/transaction/1796547731.158490089) |
+| Audit (advisers, decision, guard, tx) on `CLADE_TREASURY_AUDIT_TOPIC` | [topic 0.0.11757519 #3](https://hashscan.io/testnet/topic/0.0.11757519/message/3) |
+
+Fix needed to publish it: `CLADE_HCS_MAX_FEE_TINYBAR` was 0.01 HBAR, below the current HCS submit fee (about $0.0008, roughly 0.016 HBAR), so the audit failed with `INSUFFICIENT_TX_FEE`. The cap is now 0.05 HBAR. The publisher (`src/hcs.ts`) also re-signs a failed queued message instead of getting stuck on it.
+
+## P0-2 The Quant pays Forge for every prediction (December 6, 2026, about 15:30 IST)
+
+Before committing a prediction, the Quant pays Forge from its own account through x402 (`POST /a/forge/explain`). Forge asks the LLM for a short rationale and returns the provider's own token usage. Both sides are booked: the Quant books a cost, and Forge books revenue through its x402 settlement. The Forge payment, the model and the token count go into the HCS commit.
+
+| Field | Value |
+|---|---|
+| Buyer purchase (**TEAM TEST**, internal) | [0.0.7162784-1796551439-716496747](https://hashscan.io/testnet/transaction/0.0.7162784@1796551439.716496747) |
+| Quant → Forge x402 payment, 900,000 tinybar | [0.0.7162784-1796551445-504573986](https://hashscan.io/testnet/transaction/0.0.7162784-1796551445-504573986) |
+| Model / tokens | `qwen/qwen3.8-27b` (Groq), 96 prompt + 53 completion = 149 tokens |
+| LLM USD cost | `null`: Groq's per-token price is not configured (`CLADE_LLM_USD_PER_MILLION_INPUT/OUTPUT`). The groq.com/pricing page could not be read (it renders with JavaScript). No estimate is used |
+| PREDICTION commit including `forge: {tx, model, tokens}` | [topic 0.0.11759950 #3](https://hashscan.io/testnet/topic/0.0.11759950/message/3) |
+
+## P0-3 Ledger status, revenue types, fleet P&L (live `/api/ledger`)
+
+- Every entry has a `status` (`pending` → `hcs_confirmed` → `tx_verified`) and a `type` (`external` / `internal` / `builder_topup` / `cost_external`). Totals count only `tx_verified` entries.
+- Live values at 15:40 IST: fleet external revenue **0**. Internal transfers removed: 18,700,000 tinybar. Builder top-ups, shown separately and not counted as profit: 110,000,000 tinybar (the builder's own test purchases). Unique external payers: **0**.
+- The dashboard shows the Fleet P&L panel (`#fleet-pnl`), the status and type for each entry, and the CSV export.
+
+## `pnpm demo` run 1 (15:10–15:40 IST): stopped at step 2, as designed
+
+The demo printed the fleet and the 402 quote from ENS. It then waited for an external purchase. The only new purchase was the team test from 0.0.11729829, which the demo reported as "internal, not counted". After 30 minutes it stopped with "No external prediction purchase within 30 minutes". It never paid with its own key. **Blocked on: a real outside buyer.**
+
+## Governed child name: live state on the dashboard (December 6, 2026, 16:00 IST)
+
+`GET /api/governance` reads Bloxchain request #8 from Sepolia (cached for 60 s). The dashboard section `#lineage` shows:
+
+```
+{"account":"0x77A2F6f7961354CFA27619d61d1bd12f0F0D97eF","requestId":"8","state":"pending_timelock",
+ "releaseTime":1796624976,"chainTime":1796553048,"label":"quant-child-1",
+ "requestTx":"0x2706ea47fc6904a92de8ad13e804097a80e47f1d39277d73baae54a25f5beb57"}
+```
+
+It is approvable after 1796624976 (December 7, 2026, about 12:39 IST) with `pnpm governance:approve 8 quant-child-1 <owner> <resolver>`. The same section compares parent and child performance from the latest epoch. It shows "No child yet" because no birth has passed the gates.
+
+## P1-6 Trade P&L feedback (`pnpm treasury:pnl`, 16:00 IST)
+
+Each published swap is marked to market through the same SaucerSwap V1 router: `getAmountsOut(SAUCE → WHBAR)`.
+
+| Epoch | HBAR in | Value of the SAUCE now | Fee + advice | P&L | Adviser trade score |
+|---|---|---|---|---|---|
+| 166346 | 100,000,000 | 100,000,174 | 34,178,825 | **−34,178,651 tinybar** | 0.0.11755877: −1, 0.0.11757415: −1 |
+
+At the next epoch the treasurer ranks advisers by skill × (1 + 0.25 × trade score) (`chooseAdvisers` in `src/treasury-advice.ts`). Both advisers lost on this trade, so both rank at 0.75× until a profitable trade.
